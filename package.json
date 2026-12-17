@@ -1,7 +1,7 @@
 {
   "name": "second-brain",
   "productName": "Segundo Cérebro",
-  "version": "0.6.96",
+  "version": "0.7.0",
   "description": "Cérebro Pro, da Rangel Tech: agente de IA para desktop com provedores e combos",
   "main": "main.js",
   "author": {
@@ -144,14 +144,6 @@
           "**/*",
           "!**/*.map",
           "!**/better-sqlite3/**"
-        ]
-      },
-      {
-        "from": "build/hermes-runtime",
-        "to": "hermes-runtime",
-        "filter": [
-          "*.7z",
-          "7za.exe"
         ]
       },
       {

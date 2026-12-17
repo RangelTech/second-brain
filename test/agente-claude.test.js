@@ -22,6 +22,7 @@ test('ambiente do harness não herda CLAUDE*/ANTHROPIC* da máquina', () => {
   assert.equal(env.ANTHROPIC_BASE_URL, 'http://127.0.0.1:1')
   for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'ANTHROPIC_AUTH_TOKEN']) assert.equal(k in env, false, k)
   assert.equal(env.CLAUDE_CODE_ENABLE_TODO_TOOLS, '1')
+  assert.equal(env.CLAUDE_CODE_ENABLE_TASKS, '0')
   if (process.platform === 'win32') assert.equal(env.CLAUDE_CODE_USE_POWERSHELL_TOOL, '1')
 })
 

@@ -15,6 +15,26 @@ function servidorDeMentira(senha) {
         res.end(JSON.stringify(o))
       }
       if (/\/models/.test(req.url)) return json({ object: 'list', data: [{ id: 'principal', object: 'model' }] })
+      // formato Anthropic (/v1/messages): é o que o harness do motor Claude usa (spec 110)
+      if (/\/v1\/messages(\?|$)/.test(req.url)) {
+        estado.pedidos++
+        let q = {}
+        try {
+          q = JSON.parse(corpo)
+        } catch {}
+        const msg = { id: 'msg_teste', type: 'message', role: 'assistant', model: q.model || 'principal', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } }
+        if (!q.stream) return json({ ...msg, content: [{ type: 'text', text: senha }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 3 } })
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+        const ev = (o) => res.write('event: ' + o.type + '\ndata: ' + JSON.stringify(o) + '\n\n')
+        ev({ type: 'message_start', message: msg })
+        ev({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+        ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: senha } })
+        ev({ type: 'content_block_stop', index: 0 })
+        ev({ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 3 } })
+        ev({ type: 'message_stop' })
+        return res.end()
+      }
+      if (/count_tokens/.test(req.url)) return json({ input_tokens: 10 })
       if (!/chat\/completions/.test(req.url)) {
         res.writeHead(404)
         return res.end('{}')

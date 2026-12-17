@@ -265,6 +265,7 @@ function ambiente({ config, base, chave, modelo, origem = process.env }) {
     BASH_DEFAULT_TIMEOUT_MS: '600000',
     BASH_MAX_TIMEOUT_MS: '3600000',
     CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', // TodoWrite: vira o plano na tela
+    CLAUDE_CODE_ENABLE_TASKS: '0', // com as Task* ligadas (padrão) o TodoWrite some da lista
     PYTHONUTF8: '1', // acento certo na saída dos scripts (no Windows o console é cp1252)
     PYTHONIOENCODING: 'utf-8',
     ...(process.platform === 'win32' ? { CLAUDE_CODE_USE_POWERSHELL_TOOL: '1' } : {}), // sem isto o Windows sem Git fica sem terminal
@@ -285,6 +286,8 @@ class SessaoClaude {
     this.filho = null
     this.motor = 'claude'
   }
+
+  async iniciar() {} // o harness abre a cada pedido: nada a subir antes (mesma interface da sessão do Hermes)
 
   configMcp() {
     const lista = typeof this.servidoresMcp === 'function' ? this.servidoresMcp() : []

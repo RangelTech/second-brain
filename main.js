@@ -58,6 +58,7 @@ function pastaTrabalhoPadrao() {
   return process.platform === 'darwin' ? path.join(app.getPath('home'), 'Segundo Cerebro') : path.join(app.getPath('documents'), 'Segundo Cerebro')
 }
 const PADRAO = {
+  motor: 'claude', // spec 110: agente pelo harness do Claude Code ('hermes' volta ao motor antigo)
   ativo: '',
   soConversa: false,
   modoPermissao: 'manual', // manual | editar | auto | ignorar
@@ -190,7 +191,10 @@ async function chamarOpenAI(p, msgs, { onDelta, sinal }) {
 const roteador = require('./roteador')
 const sessoes = new Map()
 // spec 110: agente pelo harness do Claude Code (mesma mecânica do Gesthor), sem Hermes, sem reserva e sem aquecimento
-const motorClaude = () => (process.env.SB_MOTOR ? process.env.SB_MOTOR === 'claude' : !!cfg && cfg.motor === 'claude')
+// sem o binário do harness (versão portátil, pacote antigo) o app segue no motor antigo em vez de quebrar
+let temHarness = null
+// VMs de cliente (modo servidor) ficam no motor antigo até o harness ser testado nelas (spec 110 §6)
+const motorClaude = () => (process.env.SB_MOTOR ? process.env.SB_MOTOR === 'claude' : !MODO_SERVIDOR && (cfg || PADRAO).motor === 'claude' && (temHarness ??= !!require('./agente-claude').binario()))
 const motorGateway = () => !motorClaude() && (process.env.SB_MOTOR_GATEWAY === '0' ? false : process.env.SB_MOTOR_GATEWAY === '1' ? true : cfg.motorGateway !== false) // spec 34: uma ponte para todas as conversas (padrao desligado)
 // Ponte entre o Hermes e o roteador: repassa tudo e conta o que o modelo já gerou, para a tela mostrar progresso de verdade
 const ponteLLM = require('./ponte-llm').criar({
@@ -317,6 +321,21 @@ async function verificarAgente(anotar = () => {}) {
       fs.writeFileSync(marcaTeste(), new Date().toISOString())
     } catch {}
   }
+  return r
+}
+// Teste do motor Claude: o binário do harness abre, lê a configuração, fala com o modelo e devolve o texto.
+async function verificarHarness(anotar = () => {}) {
+  const { SessaoClaude, binario } = require('./agente-claude')
+  if (!binario()) return { ok: false, motivo: 'o agente não veio no instalador' }
+  const pasta = path.join(app.getPath('userData'), 'teste-instalacao')
+  fs.mkdirSync(pasta, { recursive: true })
+  const r = await conversaDeTeste({
+    anotar,
+    prazoMs: 120000,
+    criarSessao: (base, emitir) => new SessaoClaude({ app, id: 'teste-instalacao-' + Date.now(), pasta, base: base.replace(/\/v1$/, ''), chave: 'teste', nivel: 1, emitir, servidoresMcp: () => [], registrar: (m) => anotar(m) }),
+  })
+  anotar(r.ok ? 'teste de conversa passou' : 'teste de conversa falhou: ' + r.motivo)
+  if (r.ok) try { fs.writeFileSync(marcaTeste(), new Date().toISOString()) } catch {}
   return r
 }
 // o chat só começa depois do agente instalado e testado; falha do teste fica no log e o chat tenta mesmo assim
@@ -1003,6 +1022,16 @@ app.whenReady().then(() => {
       } catch {}
     }
     anotar('iniciando o preparo do agente')
+    if (motorClaude()) {
+      // spec 110: o harness vem no instalador; o teste é uma conversa com um modelo de mentira no formato Anthropic (sem internet nem conta)
+      verificarHarness(anotar).then(async (r) => {
+        if (r.ok) return anotar('agente pronto e testado'), app.exit(0)
+        anotar('falhou: ' + r.motivo)
+        await relatorioInstalacao.enviar({ versao: app.getVersion(), logArq, codigo: 3 })
+        app.exit(3)
+      })
+      return
+    }
     hermesInstalar
       .garantir((t) => anotar(t))
       .then(async () => {
