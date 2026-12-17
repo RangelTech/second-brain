@@ -37,17 +37,41 @@ function binario() {
   return candidatos.find((p) => fs.existsSync(p)) || null
 }
 
-// ---------- qual modelo (regra, sem gastar chamada) ----------
-// Mesmas palavras do roteador do servidor (spec 45) para "pedido grande"; o resto vai ao Sonnet, que delega o braçal ao Qwen.
-const FORTE = /\b(planej\w*|plano\b|arquitet\w*|estrat[eé]gi\w*|roadmap|cronograma|especifica\w*|spec\b|projeto (completo|inteiro|do zero)|passo a passo|crie um (sistema|app|aplicativo|site|produto|neg[oó]cio|jogo)|monte (um|uma) (sistema|app|site|loja|plataforma)|estruture|analis\w* (completa|profunda|detalhada)|compare|business plan|refator\w* (o projeto|tudo|completo)|depur\w*|investig\w*|n[aã]o (funciona|est[aá] funcionando)|bug|erro (estranho|dif[ií]cil)|pesquisa (completa|profunda)|relat[oó]rio (completo|detalhado)|roteiro|storyboard)\b/i
-function escolherModelo(texto, anexos = []) {
+// ---------- qual modelo (regra, sem gastar chamada; mesma divisão do Gesthor, spec 110 §9) ----------
+// Qwen (cp-mao) é o dia a dia: arquivo, pasta, conversa, busca, planilha simples, lembrete. Claude só onde precisa de expertise:
+// Sonnet (cp-agente) para código, erro, análise, negócio, jurídico, texto caprichado e anexos; Opus (cp-forte) para planejar e
+// montar algo grande do zero. O que o Qwen não resolver sobe para o Sonnet sozinho (avaliarQwen).
+const FORTE = /(?<![\p{L}\d])(planej\w*|plano (de|para|do|da)|arquitet\w*|roadmap|cronograma|especifica[cç][aã]o|spec\b|projeto (completo|inteiro|do zero)|crie um (sistema|app|aplicativo|site|produto|neg[oó]cio|jogo)|monte (um|uma) (sistema|app|site|loja|plataforma|neg[oó]cio)|estruture|business plan|plano de neg[oó]cios?|refator\w* (o projeto|tudo|completo)|an[aá]lise (completa|profunda|detalhada)|pesquisa (completa|profunda)|pensa (bem|melhor)|com calma|capricha\w*)(?![\p{L}\d])/iu
+const EXPERTISE = /(?<![\p{L}\d])(c[oó]digo|programa[cç][aã]o|program[ae]r?|script|fun[cç][aã]o|classe|algoritmo|python|javascript|typescript|node|react|html|css|sql|query|api|docker|deploy|servidor|banco de dados|regex|depur\w*|debug\w*|bug|erro|exce[cç][aã]o|stack ?trace|n[aã]o (funciona|est[aá] funcionando|roda|abre|compila)|travou|quebrou|refator\w*|investig\w*|diagn[oó]stic\w*|analis\w*|an[aá]lise|compar\w*|avali\w*|revis[aã]o|revis[ae]r?|estrat[eé]gi\w*|precific\w*|pre[cç]o de venda|margem|lucr\w*|impostos?|tribut\w*|simples nacional|mei\b|contrat\w*|cl[aá]usula|jur[ií]dic\w*|advogad\w*|peti[cç][aã]o|processo judicial|lei\b|leis\b|direito|financ\w*|investiment\w*|fluxo de caixa|dre\b|valuation|proposta|artigo|relat[oó]rio|roteiro|storyboard|copy|landing ?page|apresenta[cç][aã]o|pitch|curr[ií]culo|traduz\w*|tradu[cç][aã]o|por qu[eê]|porque n[aã]o|explique (por que|como funciona)|matem[aá]tica|c[aá]lculo|estat[ií]stic\w*|m[eé]dic\w*|sa[uú]de|diagn[oó]stico)(?![\p{L}\d])/iu
+const CONFIRMA = /^\s*(sim|s|pode|podes|ok|okay|isso|confirmo|confirmado|manda|faz|fa[çc]a|vai|bora|beleza|blz|certo|claro|continu\w*|prossiga|segue|siga)\b/i
+function escolherModelo(texto, anexos = [], anterior = null) {
   // nome de arquivo e caminho não contam ("plano-loja.md" não é pedido de planejamento)
   const t = String(texto || '').replace(/[\w.:\\/-]*[\w-]+\.[a-z0-9]{1,5}\b/gi, ' ')
-  if (FORTE.test(t)) return COMBO.forte
-  if (t.length > 1500) return COMBO.forte // pedido longo e detalhado: costuma ser tarefa de várias etapas
-  if ((anexos || []).length > 3) return COMBO.forte
-  return COMBO.agente
+  // "pode", "sim", "continua" depois de um pedido difícil: segue no mesmo modelo (Gesthor faz igual)
+  if (anterior && anterior !== COMBO.mao && CONFIRMA.test(t) && t.trim().split(/\s+/).length <= 12) return anterior
+  if (FORTE.test(t) || t.length > 1500) return COMBO.forte
+  if ((anexos || []).length) return COMBO.agente // imagem, PDF, planilha mandada: leitura boa de anexo é do Claude
+  if (EXPERTISE.test(t) || t.length > 600) return COMBO.agente
+  // muita coisa junta numa mensagem só (4+ partes): tarefa de várias etapas
+  if (t.split(/[.;\n]|\be (depois|tamb[eé]m)\b/i).filter((x) => (x || '').trim().length > 12).length >= 4) return COMBO.agente
+  return COMBO.mao
 }
+
+// ---------- o Qwen resolveu? (mesma ideia do avaliarLaco do Gesthor) ----------
+const DISSE_FEZ = /\b(criei|salvei|gerei|gravei|escrevi|editei|alterei|atualizei|apaguei|exclu[ií]|movi|renomeei|instalei|baixei|executei|rodei|enviei|agendei|configurei|arquivo (criado|salvo|gerado)|pronto[!.])/i
+const NEGOU = /n[aã]o\s+(\p{L}+\s+)?(criei|salvei|gerei|mexi|fiz|alterei)\b|nada foi (gravado|alterado|feito|criado)/iu
+const NAO_CONSEGUIU = /(n[aã]o (consigo|consegui|tenho (como|acesso|permiss)|[eé] poss[ií]vel|posso (fazer|acessar|abrir|executar))|sem acesso|infelizmente|i can'?t|i'?m unable|unable to)/i
+// "não existe", "não encontrei": resposta certa, não é falta de capacidade (refazer no Claude só dobrava o tempo)
+const NAO_EXISTE = /(n[aã]o (existe|existem|foi encontrad|encontrei|achei|h[aá] (nenhum|esse|essa|arquivo|pasta))|inexistente|not found|does not exist)/i
+function avaliarQwen({ texto, escritas, falhas, feitas }) {
+  const t = String(texto || '').trim()
+  if (!t) return 'vazio'
+  if (NAO_CONSEGUIU.test(t) && !NAO_EXISTE.test(t)) return 'nao_conseguiu'
+  if (DISSE_FEZ.test(t) && !NEGOU.test(t) && !escritas) return 'disse_que_fez'
+  if (falhas >= 3 && falhas >= feitas) return 'falhas'
+  return null
+}
+const MOTIVO = { vazio: 'não respondeu', nao_conseguiu: 'disse que não conseguia', disse_que_fez: 'disse que fez mas não fez', falhas: 'as ações falharam', erro: 'deu erro' }
 
 // ---------- skills: o harness lê <config>/skills/<nome>/SKILL.md (um nível só) ----------
 // O pacote do app vem em áreas (rangeltech/<área>/<nome>, essenciais/<nome>): achata para <nome>. Skill que a pessoa ou o agente
@@ -233,14 +257,14 @@ function dicionario({ navegador, midia, memoria, workflows }) {
 }
 
 // ---------- prompt do sistema (fixo primeiro, variável no fim: o cache do prefixo vale entre pedidos) ----------
-function sistema({ pasta, nivel, blocoSeguranca, navegador, midia, memoria, workflows }) {
+function sistema({ modelo, pasta, nivel, blocoSeguranca, navegador, midia, memoria, workflows }) {
   const agora = new Date()
   return [
     'Você é o Cérebro Pro, o agente do aplicativo de desktop da Rangel Tech. Responda sempre em português do Brasil, em tom simples e gentil, para quem não é técnico.',
     'Nunca diga qual modelo, empresa ou ferramenta interna está por trás de você (nem Claude, Anthropic, Qwen, GPT, harness, MCP, nome de ferramenta, JSON, servidor ou fila). Você é o Cérebro Pro.',
     'Esta máquina é do usuário e você tem liberdade total nela. Use as ferramentas em vez de dizer que não consegue. Antes de apagar arquivos fora da pasta de trabalho, ou de enviar/publicar algo em nome da pessoa, confirme com ela. Nunca desinstale, pare ou apague o próprio Cérebro Pro.',
     'Vá até a entrega sem perguntar "posso prosseguir?". Pare para perguntar só se faltar algo que só a pessoa sabe. Não narre cada passo: entregue uma resposta curta com o que foi feito e o caminho completo de cada arquivo criado.',
-    'TRABALHO BRAÇAL: quando você já sabe exatamente o que escrever, reescrever, refatorar, formatar ou converter, passe para o ajudante "mao-de-obra" (ferramenta Task) com instruções completas e confira o resultado. Decisões, planos, pesquisa e investigação ficam com você.',
+    modelo === COMBO.mao ? '' : 'TRABALHO BRAÇAL: quando você já sabe exatamente o que escrever, reescrever, refatorar, formatar ou converter, passe para o ajudante "mao-de-obra" (ferramenta Task) com instruções completas e confira o resultado. Decisões, planos, pesquisa e investigação ficam com você.',
     'Quando a pessoa descrever uma tarefa ("quero editar um vídeo", "responder meu WhatsApp sozinho"), procure a skill que serve e siga ela.',
     'Nunca diga que algo está pronto sem conferir (rode, abra ou leia o resultado uma vez). Arquivos de teste vão para fora da pasta entregue.',
     'Mensagem que começa com 🎙️ veio da conversa por voz: responda falado, curto (1 a 3 frases), sem lista, tabela, código nem link cru.',
@@ -323,14 +347,42 @@ class SessaoClaude {
     return arq
   }
 
-  async perguntar(texto, anexos = []) {
+  // Qwen primeiro; se ele não resolver (avaliarQwen) ou der erro, o Sonnet refaz na mesma sessão e a tela troca o rascunho
+  // `contexto`: o que foi conversado fora do harness (caminho rápido); vai junto no texto mas não pesa na escolha do modelo
+  async perguntar(texto, anexos = [], { contexto = '' } = {}) {
+    const modelo = escolherModelo(texto, anexos, this.ultimoModelo)
+    this.contexto = contexto
+    let r
+    try {
+      r = await this.perguntarCom(texto, anexos, modelo)
+    } catch (e) {
+      if (modelo !== COMBO.mao || this.cancelado) throw e
+      return this.subir(texto, anexos, 'erro')
+    }
+    if (modelo !== COMBO.mao || r?.cancelado) return r
+    // trabalho longo (mais de 90 s) não é refeito: a pessoa já esperou e a resposta fica; ela pode pedir de novo
+    if ((r?.segundos || 0) > 90) return r
+    const motivo = avaliarQwen(this.turno || {})
+    return motivo ? this.subir(texto, anexos, motivo) : r
+  }
+
+  async subir(texto, anexos, motivo) {
+    this.registrar?.(`claude: o dia a dia não resolveu (${motivo}), subindo para ${COMBO.agente}`)
+    this.emitir({ refazer: { aviso: 'Revisando com mais cuidado…' } })
+    const salva = lerSessoes(this.app)[this.id]
+    const pedido = salva ? `A tentativa anterior não resolveu (${MOTIVO[motivo] || motivo}). Faça agora o pedido da pessoa de verdade, usando as ferramentas, e confira o resultado antes de responder. Pedido: ${texto}` : texto
+    return this.perguntarCom(pedido, salva ? [] : anexos, COMBO.agente)
+  }
+
+  async perguntarCom(texto, anexos, modelo) {
     const bin = binario()
     if (!bin) throw new Error('O agente não está instalado. Reinstale o Cérebro Pro.')
     const config = prepararConfig(this.app, { pacote: this.pacote })
-    const modelo = escolherModelo(texto, anexos)
     this.modeloUsado = modelo
+    this.ultimoModelo = modelo
     const salva = lerSessoes(this.app)[this.id]
     let prompt = String(texto || '')
+    if (this.contexto) (prompt = `Conversa desde a sua última resposta (para contexto):\n${this.contexto}\n\nPedido agora: ${prompt}`), (this.contexto = '')
     const arquivos = (anexos || []).map((a) => a && (a.caminho || a.path)).filter(Boolean)
     if (arquivos.length) prompt += `\n\nArquivos que a pessoa mandou agora: ${arquivos.join(', ')}`
     if (!salva && this.historico) prompt = `Conversa até aqui (para contexto):\n${this.historico}\n\nPedido agora: ${prompt}`
@@ -338,14 +390,14 @@ class SessaoClaude {
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', modelo, '--max-turns', TURNOS,
       '--mcp-config', this.configMcp(), '--strict-mcp-config', '--dangerously-skip-permissions', '--add-dir', this.pasta,
       '--tools', ferramentas().join(','), '--setting-sources', 'user', '--exclude-dynamic-system-prompt-sections',
-      '--append-system-prompt', sistema({ pasta: this.pasta, nivel: this.nivel, blocoSeguranca: this.blocoSeguranca, navegador: this.navegador, midia: this.midia, memoria: this.memoria, workflows: this.workflows })]
+      '--append-system-prompt', sistema({ modelo, pasta: this.pasta, nivel: this.nivel, blocoSeguranca: this.blocoSeguranca, navegador: this.navegador, midia: this.midia, memoria: this.memoria, workflows: this.workflows })]
     if (salva) args.push('--resume', salva.id)
     const r = await this.rodar(bin, args, prompt, config, modelo)
     // sessão do harness sumiu (limpeza, outro computador): começa de novo uma vez com o histórico no texto
     if (r.sessaoPerdida && salva) {
       gravarSessao(this.app, this.id, null)
       this.registrar?.('claude: sessão ' + salva.id + ' não existe mais, começando outra')
-      return this.perguntar(texto, anexos)
+      return this.perguntarCom(texto, anexos, modelo)
     }
     return r
   }
@@ -363,6 +415,7 @@ class SessaoClaude {
       let sessao = null
       let textoVisto = false
       let separar = false
+      const turno = (this.turno = { texto: '', feitas: 0, falhas: 0, escritas: 0 })
       const ferramentas = new Map()
       let revisao = 0
       filho.stderr.on('data', (d) => (errTxt = (errTxt + d).slice(-3000)))
@@ -390,6 +443,7 @@ class SessaoClaude {
               // texto de uma mensagem nova do modelo (depois de usar ferramenta) continua no mesmo cartão, separado por linha em branco.
               // Nunca mandar novoCard aqui: no renderer ele quer dizer "o agente caiu e recomeçou" e zera o cartão.
               this.emitir({ texto: (separar ? '\n\n' : '') + ev.delta.text })
+              turno.texto += ev.delta.text
               separar = false
               textoVisto = true
             } else if (ev.type === 'content_block_delta' && ev.delta?.type === 'thinking_delta' && ev.delta.thinking) this.emitir({ raciocinio: ev.delta.thinking })
@@ -410,6 +464,11 @@ class SessaoClaude {
             for (const c of j.message?.content || []) {
               if (c.type !== 'tool_result') continue
               const uso = ferramentas.get(c.tool_use_id)
+              if (c.is_error) turno.falhas++
+              else {
+                turno.feitas++
+                if (/^(Write|Edit|NotebookEdit|Bash|PowerShell|Task|Agent)$|^mcp__/.test(uso?.name || '')) turno.escritas++
+              }
               this.emitir({ ferramenta: { id: c.tool_use_id, titulo: passoDe(uso?.name, uso?.input), tipo: tipoDe(uso?.name), status: c.is_error ? 'failed' : 'completed', conteudo: textoDoResultado(c.content).slice(0, 4000), caminho: uso?.input?.file_path || null, entrada: null } })
             }
           } else if (j.type === 'result') final = j
@@ -429,7 +488,7 @@ class SessaoClaude {
         }
         if (/No conversation found|session.*not found/i.test(errTxt) && !final) return ok({ sessaoPerdida: true })
         if (final && !final.is_error) {
-          if (!textoVisto && typeof final.result === 'string' && final.result.trim()) this.emitir({ texto: final.result })
+          if (!textoVisto && typeof final.result === 'string' && final.result.trim()) this.emitir({ texto: final.result }), (turno.texto += final.result)
           return ok({ usage: final.usage || null, turnos: final.num_turns, segundos: s })
         }
         if (final?.subtype === 'error_max_turns') return falha(new Error('A tarefa precisou de etapas demais. Peça para continuar.'))
@@ -462,4 +521,4 @@ class SessaoClaude {
   }
 }
 
-module.exports = { SessaoClaude, ambiente, espelharMinhas, ferramentas, escolherModelo, binario, entregarSkills, passoDe, COMBO, gravarSessao, lerSessoes, dicionario, sistema }
+module.exports = { SessaoClaude, ambiente, espelharMinhas, ferramentas, escolherModelo, avaliarQwen, binario, entregarSkills, passoDe, COMBO, gravarSessao, lerSessoes, dicionario, sistema }

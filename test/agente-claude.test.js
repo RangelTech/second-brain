@@ -3,14 +3,35 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const m = require('../agente-claude')
 
-test('pedido simples fica no agente; planejar, depurar e pedido longo vão ao forte', () => {
-  assert.equal(m.escolherModelo('que dia é hoje?', []), m.COMBO.agente)
-  assert.equal(m.escolherModelo('crie um arquivo com a lista de compras', []), m.COMBO.agente)
+test('escolhe o modelo pela regra: Qwen no dia a dia, Claude na expertise (spec 110 §9)', () => {
+  // dia a dia: Qwen
+  assert.equal(m.escolherModelo('que dia é hoje?', []), m.COMBO.mao)
+  assert.equal(m.escolherModelo('crie um arquivo com a lista de compras', []), m.COMBO.mao)
+  assert.equal(m.escolherModelo('organize minha pasta de downloads', []), m.COMBO.mao)
+  assert.equal(m.escolherModelo('Converta o plano-loja.md em texto puro', []), m.COMBO.mao)
+  // expertise: Sonnet
+  assert.equal(m.escolherModelo('o site não está funcionando, investiga', []), m.COMBO.agente)
+  assert.equal(m.escolherModelo('por quê o app não abre?', []), m.COMBO.agente)
+  assert.equal(m.escolherModelo('escreva uma proposta comercial', []), m.COMBO.agente)
+  assert.equal(m.escolherModelo('o que tem nessa foto?', [{ caminho: 'a.png' }]), m.COMBO.agente)
+  // planejar e montar do zero: Opus
   assert.equal(m.escolherModelo('quero planejar o lançamento do produto', []), m.COMBO.forte)
-  assert.equal(m.escolherModelo('o site não está funcionando, investiga', []), m.COMBO.forte)
   assert.equal(m.escolherModelo('x'.repeat(1600), []), m.COMBO.forte)
-  assert.equal(m.escolherModelo('Converta o plano-loja.md em texto puro', []), m.COMBO.agente)
   assert.equal(m.escolherModelo('faça um plano de vendas e salve em plano.md', []), m.COMBO.forte)
+  // "pode" depois de um pedido difícil segue no mesmo modelo; depois do Qwen segue no Qwen
+  assert.equal(m.escolherModelo('pode fazer', [], m.COMBO.forte), m.COMBO.forte)
+  assert.equal(m.escolherModelo('sim', [], m.COMBO.mao), m.COMBO.mao)
+})
+
+test('avalia se o Qwen resolveu (sobe ao Claude quando não)', () => {
+  assert.equal(m.avaliarQwen({ texto: '', escritas: 0, falhas: 0, feitas: 0 }), 'vazio')
+  assert.equal(m.avaliarQwen({ texto: 'Infelizmente não consigo acessar essa pasta.', escritas: 0, falhas: 1, feitas: 0 }), 'nao_conseguiu')
+  assert.equal(m.avaliarQwen({ texto: 'Pronto! Criei o arquivo lista.txt.', escritas: 0, falhas: 0, feitas: 1 }), 'disse_que_fez')
+  assert.equal(m.avaliarQwen({ texto: 'Pronto! Criei o arquivo lista.txt.', escritas: 1, falhas: 0, feitas: 2 }), null)
+  assert.equal(m.avaliarQwen({ texto: 'Não mexi em nada, só li.', escritas: 0, falhas: 0, feitas: 1 }), null)
+  assert.equal(m.avaliarQwen({ texto: 'Tentei de várias formas.', escritas: 0, falhas: 3, feitas: 1 }), 'falhas')
+  assert.equal(m.avaliarQwen({ texto: 'A capital da França é Paris.', escritas: 0, falhas: 0, feitas: 0 }), null)
+  assert.equal(m.avaliarQwen({ texto: 'Não consegui ler: o arquivo não existe nesta máquina.', escritas: 0, falhas: 1, feitas: 2 }), null)
 })
 
 test('ambiente do harness não herda CLAUDE*/ANTHROPIC* da máquina', () => {

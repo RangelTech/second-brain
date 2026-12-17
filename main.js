@@ -847,11 +847,14 @@ async function responder(alvo, msgs, ctx) {
   }
   // roteador: pedido que não precisa de ferramenta sai numa chamada direta (rápido); se o modelo pedir o agente, segue para o Hermes
   const ultimoPedido = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? ''
-  if (!motorClaude() && cfg.roteador !== false && roteador.classificar(ultimoPedido, ctx.anexos || [], { emAgente: !!(sessoes.get(ctx.chat) && !sessoes.get(ctx.chat).morto && !sessoes.get(ctx.chat).primeira) }) === 'rapido') {
+  // motor Claude (spec 110 §9): o caminho rápido é o Qwen direto, como a conversa do Gesthor; pedido de expertise vai ao harness no Claude
+  const claudeMod = motorClaude() ? require('./agente-claude') : null
+  const rapidoLiberado = !claudeMod || claudeMod.escolherModelo(ultimoPedido, ctx.anexos || [], sessoes.get(ctx.chat)?.ultimoModelo) === claudeMod.COMBO.mao
+  if (rapidoLiberado && cfg.roteador !== false && roteador.classificar(ultimoPedido, ctx.anexos || [], { emAgente: !!(sessoes.get(ctx.chat) && !sessoes.get(ctx.chat).morto && !sessoes.get(ctx.chat).primeira) }) === 'rapido') {
     try {
       const rapido = (raciocinio) => roteador.responderRapido({
-        base: est.origem + '/v1', chave: await_chave, modelo: alvo, msgs, onDelta: ctx.onDelta, sinal: ctx.sinal, raciocinio,
-        memoriaArquivo: path.join(app.getPath('userData'), 'chats.json'), chat: ctx.chat, skillsDir: path.join(caminhosHermes.homeAgente(app), 'skills'), usuario: os.userInfo().username,
+        base: est.origem + '/v1', chave: await_chave, modelo: claudeMod ? claudeMod.COMBO.mao : alvo, msgs, onDelta: ctx.onDelta, sinal: ctx.sinal, raciocinio: claudeMod ? false : raciocinio,
+        memoriaArquivo: path.join(app.getPath('userData'), 'chats.json'), chat: ctx.chat, skillsDir: claudeMod ? path.join(app.getPath('userData'), 'claude-home', 'skills') : path.join(caminhosHermes.homeAgente(app), 'skills'), usuario: os.userInfo().username,
       })
       const await_chave = await chaveLocal()
       const r = await rapido(cfg.raciocinio)
@@ -885,6 +888,7 @@ async function responder(alvo, msgs, ctx) {
       if (d && d.plano) plano = d.plano
       if (d && d.texto) (textoTurno += d.texto), (textoTodo += d.texto)
       if (d && d.novoCard) textoTurno = ''
+      if (d && d.refazer) (textoTurno = ''), (textoTodo = '') // o Qwen não resolveu: o Claude refaz e o rascunho sai da tela
       if (d && d.contexto && d.contexto.tamanho) uso = d.contexto
       if (d && d.ferramenta && d.ferramenta.status === 'completed' && d.ferramenta.titulo) feitos.push(String(d.ferramenta.titulo).slice(0, 80))
       canal(d)
@@ -910,9 +914,16 @@ async function responder(alvo, msgs, ctx) {
   const pendente = metasPendentes.ler(ctx.chat)
   const pergunta = pendente ? agenteMod.textoMetaPendente(pendente, ultimo) : ultimo
   if (pendente) registrarAgente(app, 'meta pendente retomada na mensagem nova')
+  // motor Claude: o que foi conversado pelo caminho rápido desde o último turno do harness entra junto (senão "faz isso" perde o "isso")
+  let contexto = ''
+  if (sessao.motor === 'claude' && Number.isInteger(sessao.vistas)) {
+    const fora = msgs.slice(sessao.vistas + 1, -1)
+    if (fora.length) contexto = agenteMod.historicoParaAgente(fora, 12000)
+  }
   let r
   try {
-    r = await sessao.perguntar(pergunta, ctx.anexos || [])
+    r = await sessao.perguntar(pergunta, ctx.anexos || [], { contexto })
+    sessao.vistas = msgs.length
     // turno acabou com passos do plano abertos e sem pergunta ao usuário: continua sozinho (no máximo 2 voltas, só enquanto houver progresso)
     for (let volta = 0; volta < 2 && !ctx.sinal?.aborted && cfg.continuarPlano !== false; volta++) {
       const abertos = agenteMod.itensAbertosDoPlano(plano, textoTurno)

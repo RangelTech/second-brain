@@ -1659,6 +1659,14 @@
       if (d.id === atual) desenhar()
       return
     }
+    // a primeira tentativa não resolveu e o agente refaz com mais cuidado: o texto do rascunho sai, as ações feitas ficam
+    if (d.refazer) {
+      r.partes = r.partes.filter((p) => p.t !== 'texto')
+      r.aviso = d.refazer.aviso || ''
+      sinal(r, r.aviso)
+      if (d.id === atual) desenhar()
+      return
+    }
     if (d.raciocinio) {
       r.raz += d.raciocinio
       sinal(r, 'Pensando… (' + Math.round(r.raz.length / 4) + ' palavras)')

@@ -68,7 +68,7 @@ function criar({ app, cfgGet, cfgSet, cifrar, decifrar, embed, avisar }) {
   const COMBOS_AGENTE = {
     'cp-agente': ['una/agente', 'unl/qwen-abliterated'],
     'cp-forte': ['una/agente-forte', 'una/agente', 'unl/qwen-abliterated'],
-    'cp-mao': ['unl/qwen-abliterated'],
+    'cp-mao': ['unl/qwen-abliterated(none)', 'una/agente'], // Qwen é o dia a dia, sem raciocínio "(none)": o harness pede thinking e o Qwen pensaria a cada passo (3x mais lento). GPU caiu: o Claude responde
   }
   let agenteOk = false
   async function garantirAgente(chave) {
