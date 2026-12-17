@@ -41,7 +41,8 @@ function binario() {
 // Mesmas palavras do roteador do servidor (spec 45) para "pedido grande"; o resto vai ao Sonnet, que delega o braçal ao Qwen.
 const FORTE = /\b(planej\w*|plano\b|arquitet\w*|estrat[eé]gi\w*|roadmap|cronograma|especifica\w*|spec\b|projeto (completo|inteiro|do zero)|passo a passo|crie um (sistema|app|aplicativo|site|produto|neg[oó]cio|jogo)|monte (um|uma) (sistema|app|site|loja|plataforma)|estruture|analis\w* (completa|profunda|detalhada)|compare|business plan|refator\w* (o projeto|tudo|completo)|depur\w*|investig\w*|n[aã]o (funciona|est[aá] funcionando)|bug|erro (estranho|dif[ií]cil)|pesquisa (completa|profunda)|relat[oó]rio (completo|detalhado)|roteiro|storyboard)\b/i
 function escolherModelo(texto, anexos = []) {
-  const t = String(texto || '')
+  // nome de arquivo e caminho não contam ("plano-loja.md" não é pedido de planejamento)
+  const t = String(texto || '').replace(/[\w.:\\/-]*[\w-]+\.[a-z0-9]{1,5}\b/gi, ' ')
   if (FORTE.test(t)) return COMBO.forte
   if (t.length > 1500) return COMBO.forte // pedido longo e detalhado: costuma ser tarefa de várias etapas
   if ((anexos || []).length > 3) return COMBO.forte

@@ -9,6 +9,8 @@ test('pedido simples fica no agente; planejar, depurar e pedido longo vão ao fo
   assert.equal(m.escolherModelo('quero planejar o lançamento do produto', []), m.COMBO.forte)
   assert.equal(m.escolherModelo('o site não está funcionando, investiga', []), m.COMBO.forte)
   assert.equal(m.escolherModelo('x'.repeat(1600), []), m.COMBO.forte)
+  assert.equal(m.escolherModelo('Converta o plano-loja.md em texto puro', []), m.COMBO.agente)
+  assert.equal(m.escolherModelo('faça um plano de vendas e salve em plano.md', []), m.COMBO.forte)
 })
 
 test('ambiente do harness não herda CLAUDE*/ANTHROPIC* da máquina', () => {
