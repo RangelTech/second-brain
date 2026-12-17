@@ -63,6 +63,42 @@ function criar({ app, cfgGet, cfgSet, cifrar, decifrar, embed, avisar }) {
     }
   }
 
+  // Agente com o harness do Claude Code (spec 110): nó no formato Anthropic (/v1/messages do servidor) e os combos que o harness pede.
+  // Qwen sempre por último: se o servidor do agente cair, o pedido segue nele sem erro na tela. Idempotente; roda a cada abertura.
+  const COMBOS_AGENTE = {
+    'cp-agente': ['una/agente', 'unl/qwen-abliterated'],
+    'cp-forte': ['una/agente-forte', 'una/agente', 'unl/qwen-abliterated'],
+    'cp-mao': ['unl/qwen-abliterated'],
+  }
+  let agenteOk = false
+  async function garantirAgente(chave) {
+    if (agenteOk) return
+    const nos = (await embed.api('GET', '/api/provider-nodes')).json?.nodes ?? []
+    let no = nos.find((n) => n.prefix === 'una')
+    if (!no) {
+      const c = await embed.api('POST', '/api/provider-nodes', { name: 'Unlimited Agente', prefix: 'una', baseUrl: BASE(), type: 'anthropic-compatible' })
+      if (c.status >= 300) throw new Error('Não consegui criar o provedor do agente.')
+      no = c.json.node
+    }
+    const conex = (await embed.api('GET', '/api/providers')).json?.connections ?? []
+    const atual = conex.find((x) => x.provider === no.id)
+    const marca = require('crypto').createHash('sha256').update(chave).digest('hex').slice(0, 16) // a lista do motor mascara a chave
+    if (!atual || cfgGet().agenteChave !== marca) {
+      if (atual) await embed.api('DELETE', `/api/providers/${atual.id}`)
+      const r = await embed.api('POST', '/api/providers', { provider: no.id, apiKey: chave, name: 'Unlimited Agente', defaultModel: 'agente' })
+      if (r.status >= 300) throw new Error('Não consegui conectar o agente.')
+      cfgSet({ agenteChave: marca })
+    }
+    const combos = (await embed.api('GET', '/api/combos')).json?.combos ?? []
+    for (const [nome, models] of Object.entries(COMBOS_AGENTE)) {
+      const ex = combos.find((c) => c.name === nome)
+      const corpo = { name: nome, models, strategy: { fallbackStrategy: 'fallback' } }
+      if (!ex) await embed.api('POST', '/api/combos', corpo)
+      else if (JSON.stringify(ex.models) !== JSON.stringify(models)) await embed.api('PUT', `/api/combos/${ex.id}`, corpo)
+    }
+    agenteOk = true
+  }
+
   // o plano pode mudar depois do login (upgrade, downgrade): confere se o pacote de skills continua valendo para a conta
   async function atualizarPlano(chave) {
     try {
@@ -87,8 +123,9 @@ function criar({ app, cfgGet, cfgSet, cifrar, decifrar, embed, avisar }) {
       if (s === 'ativo') {
         await atualizarPlano(chave)
         if (!c2.unlimitedLigado && embed.estado().pronto) await ligarNoMotor(chave)
+        if (embed.estado().pronto) await garantirAgente(chave).catch((e) => console.error('[unlimited] agente:', e.message))
         publicar({ fase: 'ativo', codigo: c2.unlimitedCodigo, detalhe: '' })
-        if (!cfgGet().unlimitedLigado) timer = setTimeout(ciclo, 5000) // motor ainda subindo
+        if (!cfgGet().unlimitedLigado || !agenteOk) timer = setTimeout(ciclo, 5000) // motor ainda subindo
         return // liberado: para de conferir
       }
       if (s === 'pendente') publicar({ fase: 'pendente', detalhe: 'O seu acesso está aguardando liberação ou foi bloqueado. Assim que for liberado, o app volta a funcionar sozinho.' })

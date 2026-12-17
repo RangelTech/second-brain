@@ -11,3 +11,4 @@ router/
 renderer/vendor/vosk-model-pt.tar.gz
 /modelos/
 __pycache__/
+build/claude-code/

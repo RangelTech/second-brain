@@ -21,7 +21,8 @@
     "dist:ci:portatil": "electron-builder --win portable --publish never -c.win.signAndEditExecutable=true",
     "dist:ci:nsis": "electron-builder --win nsis --publish never -c.win.signAndEditExecutable=true",
     "modelo:voz": "node scripts/baixar-modelo-voz.js",
-    "icone:dev": "node scripts/icone-dev.js"
+    "icone:dev": "node scripts/icone-dev.js",
+    "claude:baixar": "node scripts/baixar-claude-code.js"
   },
   "build": {
     "appId": "net.rangeltech.secondbrain",
@@ -50,6 +51,7 @@
       "main.js",
       "preload.js",
       "agent.js",
+      "agente-claude.js",
       "ponte-llm.js",
       "ponte-restaurar.js",
       "roteador.js",
@@ -179,6 +181,14 @@
       {
         "from": "build/liberdade-vm.sh",
         "to": "liberdade-vm.sh"
+      },
+      {
+        "from": "build/claude-code/${os}-${arch}",
+        "to": "claude-code",
+        "filter": [
+          "claude",
+          "claude.exe"
+        ]
       }
     ],
     "publish": [
@@ -227,5 +237,6 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/RangelTech/second-brain.git"
-  }
+  },
+  "claudeCode": "2.1.334"
 }

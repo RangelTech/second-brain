@@ -189,7 +189,9 @@ async function chamarOpenAI(p, msgs, { onDelta, sinal }) {
 // ---------- resposta do chat ----------
 const roteador = require('./roteador')
 const sessoes = new Map()
-const motorGateway = () => process.env.SB_MOTOR_GATEWAY === '0' ? false : process.env.SB_MOTOR_GATEWAY === '1' ? true : cfg.motorGateway !== false // spec 34: uma ponte para todas as conversas (padrao desligado)
+// spec 110: agente pelo harness do Claude Code (mesma mecânica do Gesthor), sem Hermes, sem reserva e sem aquecimento
+const motorClaude = () => (process.env.SB_MOTOR ? process.env.SB_MOTOR === 'claude' : !!cfg && cfg.motor === 'claude')
+const motorGateway = () => !motorClaude() && (process.env.SB_MOTOR_GATEWAY === '0' ? false : process.env.SB_MOTOR_GATEWAY === '1' ? true : cfg.motorGateway !== false) // spec 34: uma ponte para todas as conversas (padrao desligado)
 // Ponte entre o Hermes e o roteador: repassa tudo e conta o que o modelo já gerou, para a tela mostrar progresso de verdade
 const ponteLLM = require('./ponte-llm').criar({
   destino: () => embed.estado().origem,
@@ -321,6 +323,7 @@ async function verificarAgente(anotar = () => {}) {
 let agentePronto = null
 let testeFalhou = false
 function garantirAgente(aviso) {
+  if (motorClaude()) return Promise.resolve() // spec 110: o harness vem no instalador; nada a baixar nem a montar
   agentePronto ||= (async () => {
     await hermesInstalar.garantir(aviso)
     if (testeFalhou) return
@@ -558,7 +561,7 @@ function sessoesAquecidas() {
   return n
 }
 function estadoCarregamento() {
-  if (!carregamento.ativo) return { ativo: false }
+  if (!carregamento.ativo || motorClaude()) return { ativo: false } // spec 110: sem sessões para esperar
   if (!cfg.unlimitedEmail) return { ativo: false, aguardandoConta: true }
   const prontas = sessoesAquecidas()
   const alvo = Math.min(CARREGAMENTO_ALVO, Math.max(1, RESERVAS_ALVO()))
@@ -600,6 +603,7 @@ function avisarCarregamento() {
   } catch {}
 }
 function comecarCarregamento() {
+  if (motorClaude()) return liberarCarregamento('motor claude: nada a aquecer')
   if (!carregamento.ativo || carregamento.fim || carregamento.t0) return
   carregamento.t0 = Date.now()
   carregamento.relogio = setInterval(avisarCarregamento, 500)
@@ -706,6 +710,22 @@ async function sessaoDoChat(id, alvo, contexto, historico) {
   if (existente && !existente.morto && !existente.falhouIniciar && existente.modelo === alvo && existente.pasta === cfg.pasta && existente.racio === cfg.raciocinio && existente.nivel === nivel && (existente.editorMotor || !querEditor)) return existente
   existente?.encerrar()
   fs.mkdirSync(cfg.pasta, { recursive: true })
+  if (motorClaude()) {
+    const { SessaoClaude } = require('./agente-claude')
+    const ferramentasDoApp = { app, id, pasta: cfg.pasta, navegador: navInfo, midia: midiaDoApp(), memoria: { arquivo: path.join(app.getPath('userData'), 'chats.json') }, ias: await iasDoApp(), editorMotor: querEditor }
+    const sc = new SessaoClaude({
+      app, id, pasta: cfg.pasta, base: est.origem, chave: await chaveLocal(), nivel, emitir: contexto.onDelta, pedirPermissao: contexto.pedirPermissao,
+      navegador: !!navInfo, midia: !!ferramentasDoApp.midia, memoria: true, blocoSeguranca: agenteMod.blocoSeguranca, pacote: cfg.unlimitedPacote === true,
+      servidoresMcp: () => agenteMod.Sessao.prototype.servidoresMcp.call(ferramentasDoApp), registrar: (m) => registrarAgente(app, m),
+    })
+    sc.modelo = alvo
+    sc.racio = cfg.raciocinio
+    sc.nivel = nivel
+    sc.historico = historico
+    sc.chatMarca = id
+    sessoes.set(id, sc)
+    return sc
+  }
   if (motorGateway()) {
     // motor gateway (spec 34): uma ponte para todas as conversas; sem reserva nem aquecimento
     await ponteLLM.iniciar()
@@ -753,7 +773,7 @@ async function responder(alvo, msgs, ctx) {
   }
   // roteador: pedido que não precisa de ferramenta sai numa chamada direta (rápido); se o modelo pedir o agente, segue para o Hermes
   const ultimoPedido = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? ''
-  if (cfg.roteador !== false && roteador.classificar(ultimoPedido, ctx.anexos || [], { emAgente: !!(sessoes.get(ctx.chat) && !sessoes.get(ctx.chat).morto && !sessoes.get(ctx.chat).primeira) }) === 'rapido') {
+  if (!motorClaude() && cfg.roteador !== false && roteador.classificar(ultimoPedido, ctx.anexos || [], { emAgente: !!(sessoes.get(ctx.chat) && !sessoes.get(ctx.chat).morto && !sessoes.get(ctx.chat).primeira) }) === 'rapido') {
     try {
       const rapido = (raciocinio) => roteador.responderRapido({
         base: est.origem + '/v1', chave: await_chave, modelo: alvo, msgs, onDelta: ctx.onDelta, sinal: ctx.sinal, raciocinio,
@@ -1828,7 +1848,7 @@ Espaço: ${j.usado_mb} de ${j.cota_mb} MB` }
   const aquecidos = new Map()
   ipcMain.handle('agente:aquecer', async (_e, { id, alvo } = {}) => {
     try {
-      if (!id || !alvo || cfg.soConversa || !cfg.unlimitedEmail || cfg.aquecerAgente === false) return { ok: false }
+      if (!id || !alvo || cfg.soConversa || !cfg.unlimitedEmail || cfg.aquecerAgente === false || motorClaude()) return { ok: false } // spec 110: o harness não precisa aquecer
       const ex = sessoes.get(id)
       if (ex && !ex.morto) {
         ex.tocar?.() // chat na tela: não deixa a sessão quente morrer por ociosidade
