@@ -42,3 +42,18 @@ test('job escrito à mão pelo agente ganha id e próxima execução; roda quand
   await wf.acao(depois.job_id, 'remove')
   assert.equal((await wf.listar()).rotinas.length, 0)
 })
+
+test('primeira abertura traz os workflows do Hermes e cria o arquivo vazio', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-'))
+  const hermes = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-'))
+  fs.mkdirSync(path.join(hermes, 'cron'))
+  fs.writeFileSync(path.join(hermes, 'cron', 'jobs.json'), JSON.stringify({ jobs: [{ job_id: 'abc', name: 'relatório', prompt: 'faça o relatório', schedule: '0 9 * * 1-5', enabled: true }, { job_id: 'x', name: 'sem pedido', schedule: 'every 1h' }] }))
+  assert.equal(r.preparar(home, hermes), 1)
+  const j = r.ler(home)
+  assert.equal(j[0].job_id, 'abc')
+  assert.ok(j[0].next_run_at)
+  assert.equal(r.preparar(home, hermes), 0) // só na primeira vez
+  const vazio = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-'))
+  assert.equal(r.preparar(vazio, null), 0)
+  assert.deepEqual(r.ler(vazio), [])
+})

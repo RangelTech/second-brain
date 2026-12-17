@@ -325,10 +325,35 @@ async function verificarAgente(anotar = () => {}) {
 }
 // Python e uv que vieram com o agente antigo (instalações de antes da 0.7.0): as skills usam SB_PYTHON/SB_UV
 function envPython(env) {
-  const out = agenteMod.ferramentasPython(path.join(app.getPath('userData'), 'hermes'), env)
+  const out = agenteMod.ferramentasPython(caminhosHermes.raizAgente(app), env)
   const chave = Object.keys(out).find((k) => k.toUpperCase() === 'PATH') || 'PATH'
   if (!out.SB_PYTHON && !out.SB_UV) return {}
   return { SB_PYTHON: out.SB_PYTHON, SB_UV: out.SB_UV, [chave]: out[chave] }
+}
+// Motor Claude: o agente antigo (Hermes) deixava ~2 GB que não servem mais (código, caches, ambientes montados). Apaga uma vez,
+// em segundo plano. FICAM: ferramentas (Python, uv, ffmpeg, git: skills e o app ainda usam), skills, memória, sessões e workflows.
+async function limparAgenteAntigo() {
+  const ud = app.getPath('userData')
+  const marca = path.join(ud, 'agente-antigo-limpo.ok')
+  if (fs.existsSync(marca) || MODO_SERVIDOR) return
+  const raiz = caminhosHermes.raizAgente(app)
+  const home = caminhosHermes.homeAgente(app)
+  const alvos = [
+    ...['hermes-agent', 'cache', 'installs'].map((p) => path.join(raiz, p)),
+    ...['cache', 'installs', 'installs-quebradas', 'environments', 'lsp'].map((p) => path.join(home, p)),
+  ]
+  let livre = 0
+  for (const a of alvos) {
+    if (!fs.existsSync(a)) continue
+    try {
+      await fs.promises.rm(a, { recursive: true, force: true, maxRetries: 2 })
+      livre++
+    } catch (e) {
+      registrarAgente(app, 'limpeza do agente antigo: ' + path.basename(a) + ': ' + e.message)
+    }
+  }
+  fs.writeFileSync(marca, new Date().toISOString())
+  registrarAgente(app, `limpeza do agente antigo: ${livre} pastas apagadas`)
 }
 // Um workflow agendado roda numa sessão nova do harness (sem o histórico de nenhum chat) e devolve o texto final.
 async function rodarWorkflow({ id, pedido }) {
@@ -1662,7 +1687,14 @@ Espaço: ${j.usado_mb} de ${j.cota_mb} MB` }
   const rotinas = motorClaude()
     ? require('./rotinas-app').criar({ app, home: homeRotinas, executar: rodarWorkflow, registrar: (m) => registrarAgente(app, m) })
     : rotinasMod.criar({ app, home: () => caminhosHermes.homeAgente(app), obterGateway: () => require('./sessao-gateway').obterGateway(app, caminhosHermes.homeAgente(app)) })
+  if (motorClaude()) {
+    try {
+      const n = require('./rotinas-app').preparar(homeRotinas(), caminhosHermes.homeAgente(app))
+      if (n) registrarAgente(app, `workflows: ${n} trazidos do agente antigo`)
+    } catch (e) { registrarAgente(app, 'workflows: não consegui preparar: ' + e.message) }
+  }
   rotinas.iniciar?.()
+  if (motorClaude()) setTimeout(() => limparAgenteAntigo().catch(() => {}), 90000).unref?.()
   const qualAtend = (c) => (c === 'instagram' ? atendimentoIg : atendimento)
   ipcMain.handle('atendimento:estado', seguro((c) => qualAtend(c)?.estado() || {}))
   ipcMain.handle('atendimento:configurar', seguro((d, c) => { const a = qualAtend(c); if (!a) throw new Error('O atendimento ainda está iniciando.'); return a.configurar(d || {}) }))

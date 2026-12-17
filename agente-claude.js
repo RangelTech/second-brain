@@ -99,6 +99,22 @@ function entregarSkills(origens, destino) {
   } catch {}
 }
 
+// Skills da pessoa (criadas ou copiadas na tela Skills, pasta "minhas"): a tela é a fonte, então vão sempre na versão de lá.
+function espelharMinhas(origem, destino) {
+  let dirs = []
+  try {
+    dirs = acharSkills(origem)
+  } catch {}
+  for (const d of dirs) {
+    const alvo = path.join(destino, path.basename(d))
+    try {
+      const md = path.join(alvo, 'SKILL.md')
+      if (fs.existsSync(md) && sha(path.join(d, 'SKILL.md')) === sha(md)) continue
+      fs.cpSync(d, alvo, { recursive: true, force: true })
+    } catch {}
+  }
+}
+
 // subagente de mão de obra: o Sonnet/Opus delega o trabalho braçal ao Qwen (combo cp-mao), como o Gesthor usa o Qwen no dia a dia
 const AGENTE_MAO = `---
 name: mao-de-obra
@@ -121,6 +137,7 @@ function prepararConfig(app, { pacote }) {
     if (pacote) origens.push(path.join(base, 'rangeltech'))
     entregarSkills(origens.filter((p) => fs.existsSync(p)), path.join(dir, 'skills'))
   }
+  try { espelharMinhas(path.join(require('./caminhos-hermes').homeAgente(app), 'skills', 'minhas'), path.join(dir, 'skills')) } catch {}
   // sem telemetria, sem atualizador, sem pedir login (a chave vem por variável de ambiente)
   const st = path.join(dir, 'settings.json')
   const conf = { includeCoAuthoredBy: false, cleanupPeriodDays: 60, env: {} }
@@ -153,7 +170,7 @@ function gravarSessao(app, chat, id) {
 // ---------- o que a pessoa vê de cada ferramenta ----------
 function passoDe(nome, e = {}) {
   const n = String(nome || '')
-  if (n === 'Bash') return /pip install|npm i|apt/.test(String(e.command || '')) ? 'Instalando uma ferramenta que faltava' : 'Rodando um comando'
+  if (n === 'Bash' || n === 'PowerShell') return /pip install|npm i|apt|winget|uv (pip|tool)|install\.ps1/.test(String(e.command || '')) ? 'Instalando uma ferramenta que faltava' : 'Rodando um comando'
   if (n === 'Write') return 'Escrevendo ' + path.basename(String(e.file_path || 'o arquivo'))
   if (n === 'Edit' || n === 'MultiEdit') return 'Editando ' + path.basename(String(e.file_path || 'o arquivo'))
   if (n === 'Read') return 'Lendo ' + path.basename(String(e.file_path || 'o arquivo'))
@@ -176,7 +193,7 @@ function passoDe(nome, e = {}) {
 function tipoDe(nome) {
   if (nome === 'Read' || nome === 'Grep' || nome === 'Glob') return 'read'
   if (nome === 'Write' || nome === 'Edit' || nome === 'MultiEdit') return 'edit'
-  if (nome === 'Bash') return 'execute'
+  if (nome === 'Bash' || nome === 'PowerShell') return 'execute'
   if (nome === 'WebSearch' || nome === 'WebFetch') return 'fetch'
   return 'other'
 }
@@ -445,4 +462,4 @@ class SessaoClaude {
   }
 }
 
-module.exports = { SessaoClaude, ambiente, ferramentas, escolherModelo, binario, entregarSkills, passoDe, COMBO, gravarSessao, lerSessoes, dicionario, sistema }
+module.exports = { SessaoClaude, ambiente, espelharMinhas, ferramentas, escolherModelo, binario, entregarSkills, passoDe, COMBO, gravarSessao, lerSessoes, dicionario, sistema }

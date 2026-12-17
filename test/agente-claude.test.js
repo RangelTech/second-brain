@@ -40,3 +40,18 @@ test('sistema leva o dicionário', () => {
   assert.match(s, /FERRAMENTAS \(use exatamente estes nomes\)/)
   assert.match(s, /mcp__navegador__navegador_abrir/)
 })
+
+test('skills da pessoa (pasta minhas) chegam ao harness e seguem a versão da tela', () => {
+  const fs = require('fs')
+  const os = require('os')
+  const path = require('path')
+  const orig = fs.mkdtempSync(path.join(os.tmpdir(), 'minhas-'))
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'ch-'))
+  fs.mkdirSync(path.join(orig, 'minha-receita'))
+  fs.writeFileSync(path.join(orig, 'minha-receita', 'SKILL.md'), '---\nname: minha-receita\n---\nv1')
+  m.espelharMinhas(orig, dest)
+  assert.match(fs.readFileSync(path.join(dest, 'minha-receita', 'SKILL.md'), 'utf8'), /v1/)
+  fs.writeFileSync(path.join(orig, 'minha-receita', 'SKILL.md'), '---\nname: minha-receita\n---\nv2')
+  m.espelharMinhas(orig, dest)
+  assert.match(fs.readFileSync(path.join(dest, 'minha-receita', 'SKILL.md'), 'utf8'), /v2/)
+})

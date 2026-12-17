@@ -69,6 +69,30 @@ function normalizar(jobs, agora = new Date()) {
   return mudou
 }
 
+// Primeira abertura no motor Claude: traz os workflows que a pessoa tinha no cron do Hermes (sem eles a 0.7 "perdia" tudo) e
+// deixa o jobs.json existindo (vazio), para o agente ler direto em vez de sair procurando pelo disco.
+function preparar(home, homeHermes) {
+  if (fs.existsSync(arqJobs(home))) return 0
+  let antigos = []
+  try {
+    if (homeHermes) {
+      const j = JSON.parse(fs.readFileSync(path.join(homeHermes, 'cron', 'jobs.json'), 'utf8'))
+      antigos = (Array.isArray(j) ? j : j.jobs || []).filter((x) => x && (x.prompt || x.prompt_preview) && x.schedule)
+    }
+  } catch {}
+  const jobs = antigos.map((x) => ({
+    job_id: x.job_id || x.id,
+    name: x.name,
+    prompt: x.prompt || x.prompt_preview,
+    schedule: typeof x.schedule === 'string' ? x.schedule : x.schedule_display || x.schedule?.expr || '',
+    enabled: x.enabled !== false,
+    state: x.state === 'paused' ? 'paused' : x.state === 'completed' ? 'completed' : 'scheduled',
+  })).filter((x) => x.schedule)
+  normalizar(jobs)
+  gravar(home, jobs)
+  return jobs.length
+}
+
 function criar({ app, home, executar, registrar = () => {} }) {
   const rodando = new Set()
   const h = () => home()
@@ -180,4 +204,4 @@ function criar({ app, home, executar, registrar = () => {} }) {
   return api
 }
 
-module.exports = { criar, proxima, normalizar, ler }
+module.exports = { criar, proxima, normalizar, ler, preparar }
