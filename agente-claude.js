@@ -207,6 +207,7 @@ function dicionario({ navegador, midia, memoria, workflows }) {
     navegador ? '- Navegador integrado: mcp__navegador__navegador_abrir, _ler, _clicar, _digitar, _rolar, _esperar, _voltar, _print (depois Read no arquivo do print), _js. WhatsApp: mcp__navegador__navegador_whatsapp_*. Nas skills: "browser_*" ou o nome curto (navegador_print).' : '',
     midia ? '- Imagem, vídeo, voz, fotos, YouTube: mcp__midia__midia_* (comece por midia_detalhar_prompt). Animação: mcp__motion__motion_previa e motion_animar. Nas skills: "image_generate", "text_to_speech" ou o nome curto.' : '',
     '- Perguntar a outra IA instalada: mcp__ias__ias_perguntar.',
+    '- Python para scripts das skills: o que houver no computador, ou SB_PYTHON (e uv em SB_UV) quando existir. Sem nenhum: instale o uv pelo instalador oficial (Windows: irm https://astral.sh/uv/install.ps1 | iex; Mac/Linux: curl -LsSf https://astral.sh/uv/install.sh | sh) e rode com "uv run --python 3.12 script.py"; o uv baixa o Python sozinho.',
     workflows ? `- Workflow (tarefa agendada): leia e edite o arquivo ${workflows} ({"jobs":[...]}). Criar = acrescentar {"name","prompt","schedule"}; schedule: "every 30m", "every 2h", "0 8 * * *" (todo dia 8h), "0 9 * * 1-5" (dias úteis 9h), "30 18 * * 1,3" (seg e qua 18h30) ou "once at AAAA-MM-DD HH:MM". Pausar: "state":"paused"; apagar: tire da lista; mudar horário: troque "schedule" e apague "next_run_at". O app confere o arquivo a cada 30 s e roda com o app aberto. Nas skills: "cronjob_manage", "cronjob".` : '',
     '- Nome curto numa skill (ex.: navegador_print, motion_previa, midia_gerar_video) = a ferramenta mcp__<servidor>__<nome>. Ferramenta que não está nesta lista não existe aqui: use a equivalente acima, não tente de novo a mesma chamada que falhou.',
   ]
@@ -241,7 +242,7 @@ function sistema({ pasta, nivel, blocoSeguranca, navegador, midia, memoria, work
 
 // ambiente do harness: só o que o app escolhe. Nada de CLAUDE*/ANTHROPIC* herdado (Claude Code instalado na máquina,
 // ou o terminal que abriu o app, mudaria login, pasta e modelo).
-function ambiente({ config, base, chave, modelo, origem = process.env }) {
+function ambiente({ config, base, chave, modelo, origem = process.env, extra = {} }) {
   const herdado = Object.fromEntries(Object.entries(origem).filter(([k]) => !/^(CLAUDE|ANTHROPIC)/i.test(k)))
   const env = {
     ...herdado,
@@ -272,13 +273,14 @@ function ambiente({ config, base, chave, modelo, origem = process.env }) {
     ...(process.platform === 'win32' ? { CLAUDE_CODE_USE_POWERSHELL_TOOL: '1' } : {}), // sem isto o Windows sem Git fica sem terminal
     ...(gitBash() ? { CLAUDE_CODE_GIT_BASH_PATH: gitBash() } : {}),
   }
+  Object.assign(env, extra)
   for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k]
   return env
 }
 
 class SessaoClaude {
-  constructor({ app, id, pasta, base, chave, nivel, emitir, pedirPermissao, navegador, midia, memoria, servidoresMcp, blocoSeguranca, pacote, registrar, workflows }) {
-    Object.assign(this, { app, id, pasta, base, chave, nivel, navegador, midia, memoria, servidoresMcp, blocoSeguranca, pacote, registrar, workflows })
+  constructor({ app, id, pasta, base, chave, nivel, emitir, pedirPermissao, navegador, midia, memoria, servidoresMcp, blocoSeguranca, pacote, registrar, workflows, envExtra }) {
+    Object.assign(this, { app, id, pasta, base, chave, nivel, navegador, midia, memoria, servidoresMcp, blocoSeguranca, pacote, registrar, workflows, envExtra })
     this.emitir = emitir || (() => {})
     this.pedirPermissao = pedirPermissao
     this.morto = false
@@ -333,7 +335,7 @@ class SessaoClaude {
 
   rodar(bin, args, prompt, config, modelo) {
     return new Promise((ok, falha) => {
-      const env = ambiente({ config, base: this.base, chave: this.chave, modelo })
+      const env = ambiente({ config, base: this.base, chave: this.chave, modelo, extra: this.envExtra ? this.envExtra({ ...process.env }) : {} })
       const inicio = Date.now()
       const filho = spawn(bin, args, { cwd: this.pasta, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
       this.filho = filho

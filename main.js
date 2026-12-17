@@ -323,6 +323,13 @@ async function verificarAgente(anotar = () => {}) {
   }
   return r
 }
+// Python e uv que vieram com o agente antigo (instalações de antes da 0.7.0): as skills usam SB_PYTHON/SB_UV
+function envPython(env) {
+  const out = agenteMod.ferramentasPython(path.join(app.getPath('userData'), 'hermes'), env)
+  const chave = Object.keys(out).find((k) => k.toUpperCase() === 'PATH') || 'PATH'
+  if (!out.SB_PYTHON && !out.SB_UV) return {}
+  return { SB_PYTHON: out.SB_PYTHON, SB_UV: out.SB_UV, [chave]: out[chave] }
+}
 // Um workflow agendado roda numa sessão nova do harness (sem o histórico de nenhum chat) e devolve o texto final.
 async function rodarWorkflow({ id, pedido }) {
   const { SessaoClaude, gravarSessao } = require('./agente-claude')
@@ -335,6 +342,7 @@ async function rodarWorkflow({ id, pedido }) {
     navegador: !!navInfo, midia: !!ferramentasDoApp.midia, memoria: true, blocoSeguranca: agenteMod.blocoSeguranca, pacote: cfg.unlimitedPacote === true,
     servidoresMcp: () => agenteMod.Sessao.prototype.servidoresMcp.call(ferramentasDoApp), registrar: (m) => registrarAgente(app, m),
     workflows: path.join(app.getPath('userData'), 'workflows', 'cron', 'jobs.json'),
+    envExtra: envPython,
   })
   try {
     await sc.perguntar('Tarefa agendada (workflow). Faça agora, sem perguntar nada, e termine com um resumo curto do resultado:\n\n' + pedido)
@@ -757,6 +765,7 @@ async function sessaoDoChat(id, alvo, contexto, historico) {
       navegador: !!navInfo, midia: !!ferramentasDoApp.midia, memoria: true, blocoSeguranca: agenteMod.blocoSeguranca, pacote: cfg.unlimitedPacote === true,
       servidoresMcp: () => agenteMod.Sessao.prototype.servidoresMcp.call(ferramentasDoApp), registrar: (m) => registrarAgente(app, m),
       workflows: path.join(app.getPath('userData'), 'workflows', 'cron', 'jobs.json'),
+      envExtra: envPython,
     })
     sc.modelo = alvo
     sc.racio = cfg.raciocinio
