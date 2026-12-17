@@ -190,7 +190,7 @@ function textoDoResultado(c) {
 // As skills foram escritas para o agente antigo e citam ferramentas por outros nomes (terminal, vision_analyze, todo, clarify...).
 // O dicionário diz, para cada tarefa, qual ferramenta real usar, e traduz os nomes antigos: sem ele o modelo procura uma
 // ferramenta que não existe, tenta de novo e trava em erro repetido.
-function dicionario({ navegador, midia, memoria }) {
+function dicionario({ navegador, midia, memoria, workflows }) {
   const shell = process.platform === 'win32' ? 'PowerShell' + (gitBash() ? ' (ou Bash)' : '') : 'Bash'
   return [
     'FERRAMENTAS (use exatamente estes nomes):',
@@ -207,6 +207,7 @@ function dicionario({ navegador, midia, memoria }) {
     navegador ? '- Navegador integrado: mcp__navegador__navegador_abrir, _ler, _clicar, _digitar, _rolar, _esperar, _voltar, _print (depois Read no arquivo do print), _js. WhatsApp: mcp__navegador__navegador_whatsapp_*. Nas skills: "browser_*" ou o nome curto (navegador_print).' : '',
     midia ? '- Imagem, vídeo, voz, fotos, YouTube: mcp__midia__midia_* (comece por midia_detalhar_prompt). Animação: mcp__motion__motion_previa e motion_animar. Nas skills: "image_generate", "text_to_speech" ou o nome curto.' : '',
     '- Perguntar a outra IA instalada: mcp__ias__ias_perguntar.',
+    workflows ? `- Workflow (tarefa agendada): leia e edite o arquivo ${workflows} ({"jobs":[...]}). Criar = acrescentar {"name","prompt","schedule"}; schedule: "every 30m", "every 2h", "0 8 * * *" (todo dia 8h), "0 9 * * 1-5" (dias úteis 9h), "30 18 * * 1,3" (seg e qua 18h30) ou "once at AAAA-MM-DD HH:MM". Pausar: "state":"paused"; apagar: tire da lista; mudar horário: troque "schedule" e apague "next_run_at". O app confere o arquivo a cada 30 s e roda com o app aberto. Nas skills: "cronjob_manage", "cronjob".` : '',
     '- Nome curto numa skill (ex.: navegador_print, motion_previa, midia_gerar_video) = a ferramenta mcp__<servidor>__<nome>. Ferramenta que não está nesta lista não existe aqui: use a equivalente acima, não tente de novo a mesma chamada que falhou.',
   ]
     .filter(Boolean)
@@ -214,7 +215,7 @@ function dicionario({ navegador, midia, memoria }) {
 }
 
 // ---------- prompt do sistema (fixo primeiro, variável no fim: o cache do prefixo vale entre pedidos) ----------
-function sistema({ pasta, nivel, blocoSeguranca, navegador, midia, memoria }) {
+function sistema({ pasta, nivel, blocoSeguranca, navegador, midia, memoria, workflows }) {
   const agora = new Date()
   return [
     'Você é o Cérebro Pro, o agente do aplicativo de desktop da Rangel Tech. Responda sempre em português do Brasil, em tom simples e gentil, para quem não é técnico.',
@@ -228,7 +229,7 @@ function sistema({ pasta, nivel, blocoSeguranca, navegador, midia, memoria }) {
     navegador ? 'NAVEGADOR: o app tem um navegador integrado que a pessoa vê ao lado do chat (ferramentas do servidor "navegador"). Use-o só quando precisar AGIR numa página (entrar numa conta, clicar, preencher, postar) ou quando a pessoa pedir para abrir um site. Para pesquisar e ler, use a busca na web.' : '',
     midia ? 'MÍDIA: para imagem e vídeo use as ferramentas do servidor "midia" (primeiro midia_detalhar_prompt com as palavras da pessoa, depois gerar com o que ele devolver). Diga só "Estou gerando, fica pronto em aproximadamente X" e depois o caminho. Falhou duas vezes: "Não consegui gerar agora."' : '',
     memoria ? 'MEMÓRIA: para "você lembra de...", "aquilo que conversamos", use memoria_buscar antes de responder; nunca diga que não lembra sem buscar.' : '',
-    dicionario({ navegador, midia, memoria }),
+    dicionario({ navegador, midia, memoria, workflows }),
     blocoSeguranca ? blocoSeguranca(nivel) : '',
     `Sistema: ${os.type()} ${os.release()} (${process.platform}). Usuário: ${os.userInfo().username}. Pasta pessoal: ${os.homedir()}.`,
     `Pasta de trabalho: ${pasta}. Crie e edite arquivos nela, a menos que a pessoa peça outra.`,
@@ -276,8 +277,8 @@ function ambiente({ config, base, chave, modelo, origem = process.env }) {
 }
 
 class SessaoClaude {
-  constructor({ app, id, pasta, base, chave, nivel, emitir, pedirPermissao, navegador, midia, memoria, servidoresMcp, blocoSeguranca, pacote, registrar }) {
-    Object.assign(this, { app, id, pasta, base, chave, nivel, navegador, midia, memoria, servidoresMcp, blocoSeguranca, pacote, registrar })
+  constructor({ app, id, pasta, base, chave, nivel, emitir, pedirPermissao, navegador, midia, memoria, servidoresMcp, blocoSeguranca, pacote, registrar, workflows }) {
+    Object.assign(this, { app, id, pasta, base, chave, nivel, navegador, midia, memoria, servidoresMcp, blocoSeguranca, pacote, registrar, workflows })
     this.emitir = emitir || (() => {})
     this.pedirPermissao = pedirPermissao
     this.morto = false
@@ -318,7 +319,7 @@ class SessaoClaude {
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--model', modelo, '--max-turns', TURNOS,
       '--mcp-config', this.configMcp(), '--strict-mcp-config', '--dangerously-skip-permissions', '--add-dir', this.pasta,
       '--tools', ferramentas().join(','), '--setting-sources', 'user', '--exclude-dynamic-system-prompt-sections',
-      '--append-system-prompt', sistema({ pasta: this.pasta, nivel: this.nivel, blocoSeguranca: this.blocoSeguranca, navegador: this.navegador, midia: this.midia, memoria: this.memoria })]
+      '--append-system-prompt', sistema({ pasta: this.pasta, nivel: this.nivel, blocoSeguranca: this.blocoSeguranca, navegador: this.navegador, midia: this.midia, memoria: this.memoria, workflows: this.workflows })]
     if (salva) args.push('--resume', salva.id)
     const r = await this.rodar(bin, args, prompt, config, modelo)
     // sessão do harness sumiu (limpeza, outro computador): começa de novo uma vez com o histórico no texto

@@ -52,6 +52,7 @@
       "preload.js",
       "agent.js",
       "agente-claude.js",
+      "rotinas-app.js",
       "ponte-llm.js",
       "ponte-restaurar.js",
       "roteador.js",

@@ -323,6 +323,26 @@ async function verificarAgente(anotar = () => {}) {
   }
   return r
 }
+// Um workflow agendado roda numa sessão nova do harness (sem o histórico de nenhum chat) e devolve o texto final.
+async function rodarWorkflow({ id, pedido }) {
+  const { SessaoClaude, gravarSessao } = require('./agente-claude')
+  const est = embed.estado()
+  if (!est.pronto) throw new Error('o motor ainda está iniciando')
+  const ferramentasDoApp = { app, id, pasta: cfg.pasta, navegador: navInfo, midia: midiaDoApp(), memoria: { arquivo: path.join(app.getPath('userData'), 'chats.json') }, ias: await iasDoApp() }
+  let texto = ''
+  const sc = new SessaoClaude({
+    app, id, pasta: cfg.pasta, base: est.origem, chave: await chaveLocal(), nivel: await nivelDeSeguranca(), emitir: (e) => { if (e && e.texto) texto += e.texto },
+    navegador: !!navInfo, midia: !!ferramentasDoApp.midia, memoria: true, blocoSeguranca: agenteMod.blocoSeguranca, pacote: cfg.unlimitedPacote === true,
+    servidoresMcp: () => agenteMod.Sessao.prototype.servidoresMcp.call(ferramentasDoApp), registrar: (m) => registrarAgente(app, m),
+    workflows: path.join(app.getPath('userData'), 'workflows', 'cron', 'jobs.json'),
+  })
+  try {
+    await sc.perguntar('Tarefa agendada (workflow). Faça agora, sem perguntar nada, e termine com um resumo curto do resultado:\n\n' + pedido)
+  } finally {
+    gravarSessao(app, id, null)
+  }
+  return texto.trim()
+}
 // Teste do motor Claude: o binário do harness abre, lê a configuração, fala com o modelo e devolve o texto.
 async function verificarHarness(anotar = () => {}) {
   const { SessaoClaude, binario } = require('./agente-claude')
@@ -736,6 +756,7 @@ async function sessaoDoChat(id, alvo, contexto, historico) {
       app, id, pasta: cfg.pasta, base: est.origem, chave: await chaveLocal(), nivel, emitir: contexto.onDelta, pedirPermissao: contexto.pedirPermissao,
       navegador: !!navInfo, midia: !!ferramentasDoApp.midia, memoria: true, blocoSeguranca: agenteMod.blocoSeguranca, pacote: cfg.unlimitedPacote === true,
       servidoresMcp: () => agenteMod.Sessao.prototype.servidoresMcp.call(ferramentasDoApp), registrar: (m) => registrarAgente(app, m),
+      workflows: path.join(app.getPath('userData'), 'workflows', 'cron', 'jobs.json'),
     })
     sc.modelo = alvo
     sc.racio = cfg.raciocinio
@@ -1627,7 +1648,12 @@ Espaço: ${j.usado_mb} de ${j.cota_mb} MB` }
     }
     return n
   }))
-  const rotinas = rotinasMod.criar({ app, home: () => caminhosHermes.homeAgente(app), obterGateway: () => require('./sessao-gateway').obterGateway(app, caminhosHermes.homeAgente(app)) })
+  // motor Claude: o próprio app agenda e roda os workflows (rotinas-app.js); motor antigo: cron do Hermes pelo gateway
+  const homeRotinas = () => (motorClaude() ? path.join(app.getPath('userData'), 'workflows') : caminhosHermes.homeAgente(app))
+  const rotinas = motorClaude()
+    ? require('./rotinas-app').criar({ app, home: homeRotinas, executar: rodarWorkflow, registrar: (m) => registrarAgente(app, m) })
+    : rotinasMod.criar({ app, home: () => caminhosHermes.homeAgente(app), obterGateway: () => require('./sessao-gateway').obterGateway(app, caminhosHermes.homeAgente(app)) })
+  rotinas.iniciar?.()
   const qualAtend = (c) => (c === 'instagram' ? atendimentoIg : atendimento)
   ipcMain.handle('atendimento:estado', seguro((c) => qualAtend(c)?.estado() || {}))
   ipcMain.handle('atendimento:configurar', seguro((d, c) => { const a = qualAtend(c); if (!a) throw new Error('O atendimento ainda está iniciando.'); return a.configurar(d || {}) }))
@@ -1639,10 +1665,10 @@ Espaço: ${j.usado_mb} de ${j.cota_mb} MB` }
   ipcMain.handle('rotinas:editar', seguro((id, d) => rotinas.editar(id, d || {})))
   ipcMain.handle('rotinas:rodar', seguro((id) => rotinas.rodar(id)))
   const rotinasVistas = new Map()
-  rotinasMod.novasExecucoes(caminhosHermes.homeAgente(app), rotinasVistas)
+  rotinasMod.novasExecucoes(homeRotinas(), rotinasVistas)
   setInterval(() => {
     try {
-      for (const n of rotinasMod.novasExecucoes(caminhosHermes.homeAgente(app), rotinasVistas)) {
+      for (const n of rotinasMod.novasExecucoes(homeRotinas(), rotinasVistas)) {
         janela?.webContents.send('rotinas:rodou', n)
         try { new (require('electron').Notification)({ title: 'Workflow executado', body: n.nome }).show() } catch {}
       }
