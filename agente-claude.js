@@ -57,6 +57,28 @@ function escolherModelo(texto, anexos = [], anterior = null) {
   return COMBO.mao
 }
 
+// ---------- seletor do topo (spec 110 §9.2) ----------
+// Combo (nome sem barra, ex. "principal"), "Unlimited" (IA da casa) e "unlimited" do agente = automático: a regra acima escolhe e o
+// Qwen sobe para o Claude quando não resolve. Qualquer outro modelo escolhido na lista fica FIXO: começa e termina nele, sem subir.
+// Qwen escolhido vai pelo cp-mao (Qwen sem raciocínio a cada passo; o Claude só responde se a GPU cair).
+// Os nomes da Unlimited (una/ e unl/) viram os combos testados do harness: o /v1/messages do servidor só conhece agente e
+// agente-forte, então passar "planejamento-medio" cru daria 404. Nome da Unlimited sem par aqui (imagem, vídeo...) = automático.
+// Modelo de outro provedor conectado pela pessoa (cc/, cx/...) vai como está: o 9Router traduz.
+const AUTOMATICO = new Set(['unl/qwen-abliterated', 'una/unlimited', 'unl/unlimited'])
+const UNLIMITED = {
+  'qwen-abliterated': COMBO.mao, 'mao-de-obra': COMBO.mao, livre: COMBO.mao,
+  'planejamento-medio': COMBO.agente, agente: COMBO.agente, visao: COMBO.agente,
+  'planejamento-forte': COMBO.forte, 'agente-forte': COMBO.forte,
+}
+function modeloFixo(alvo) {
+  const a = String(alvo || '').trim()
+  if (Object.values(COMBO).includes(a)) return a
+  if (!a || !a.includes('/') || AUTOMATICO.has(a)) return null
+  const [, prov, nome] = a.match(/^([^/]+)\/(.+?)(\(\w*\))?$/) || []
+  if (prov === 'una' || prov === 'unl') return UNLIMITED[nome] || null
+  return a
+}
+
 // ---------- o Qwen resolveu? (mesma ideia do avaliarLaco do Gesthor) ----------
 const DISSE_FEZ = /\b(criei|salvei|gerei|gravei|escrevi|editei|alterei|atualizei|apaguei|exclu[ií]|movi|renomeei|instalei|baixei|executei|rodei|enviei|agendei|configurei|arquivo (criado|salvo|gerado)|pronto[!.])/i
 const NEGOU = /n[aã]o\s+(\p{L}+\s+)?(criei|salvei|gerei|mexi|fiz|alterei)\b|nada foi (gravado|alterado|feito|criado)/iu
@@ -350,16 +372,18 @@ class SessaoClaude {
   // Qwen primeiro; se ele não resolver (avaliarQwen) ou der erro, o Sonnet refaz na mesma sessão e a tela troca o rascunho
   // `contexto`: o que foi conversado fora do harness (caminho rápido); vai junto no texto mas não pesa na escolha do modelo
   async perguntar(texto, anexos = [], { contexto = '' } = {}) {
-    const modelo = escolherModelo(texto, anexos, this.ultimoModelo)
+    // modelo escolhido no seletor do topo manda: começa e termina nele (spec 110 §9.2)
+    const fixo = modeloFixo(this.modelo)
+    const modelo = fixo || escolherModelo(texto, anexos, this.ultimoModelo)
     this.contexto = contexto
     let r
     try {
       r = await this.perguntarCom(texto, anexos, modelo)
     } catch (e) {
-      if (modelo !== COMBO.mao || this.cancelado) throw e
+      if (fixo || modelo !== COMBO.mao || this.cancelado) throw e
       return this.subir(texto, anexos, 'erro')
     }
-    if (modelo !== COMBO.mao || r?.cancelado) return r
+    if (fixo || modelo !== COMBO.mao || r?.cancelado) return r
     // trabalho longo (mais de 90 s) não é refeito: a pessoa já esperou e a resposta fica; ela pode pedir de novo
     if ((r?.segundos || 0) > 90) return r
     const motivo = avaliarQwen(this.turno || {})
@@ -521,4 +545,4 @@ class SessaoClaude {
   }
 }
 
-module.exports = { SessaoClaude, ambiente, espelharMinhas, ferramentas, escolherModelo, avaliarQwen, binario, entregarSkills, passoDe, COMBO, gravarSessao, lerSessoes, dicionario, sistema }
+module.exports = { SessaoClaude, ambiente, espelharMinhas, ferramentas, escolherModelo, modeloFixo, avaliarQwen, binario, entregarSkills, passoDe, COMBO, gravarSessao, lerSessoes, dicionario, sistema }

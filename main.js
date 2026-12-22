@@ -849,7 +849,9 @@ async function responder(alvo, msgs, ctx) {
   const ultimoPedido = [...msgs].reverse().find((m) => m.role === 'user')?.content ?? ''
   // motor Claude (spec 110 §9): o caminho rápido é o Qwen direto, como a conversa do Gesthor; pedido de expertise vai ao harness no Claude
   const claudeMod = motorClaude() ? require('./agente-claude') : null
-  const rapidoLiberado = !claudeMod || claudeMod.escolherModelo(ultimoPedido, ctx.anexos || [], sessoes.get(ctx.chat)?.ultimoModelo) === claudeMod.COMBO.mao
+  // modelo fixo no seletor (spec 110 §9.2): o caminho rápido só vale se o escolhido for o Qwen
+  const fixo = claudeMod ? claudeMod.modeloFixo(alvo) : null
+  const rapidoLiberado = !claudeMod || (fixo ? fixo === claudeMod.COMBO.mao : claudeMod.escolherModelo(ultimoPedido, ctx.anexos || [], sessoes.get(ctx.chat)?.ultimoModelo) === claudeMod.COMBO.mao)
   if (rapidoLiberado && cfg.roteador !== false && roteador.classificar(ultimoPedido, ctx.anexos || [], { emAgente: !!(sessoes.get(ctx.chat) && !sessoes.get(ctx.chat).morto && !sessoes.get(ctx.chat).primeira) }) === 'rapido') {
     try {
       const rapido = (raciocinio) => roteador.responderRapido({

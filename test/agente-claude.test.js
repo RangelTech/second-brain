@@ -76,3 +76,36 @@ test('skills da pessoa (pasta minhas) chegam ao harness e seguem a versão da te
   m.espelharMinhas(orig, dest)
   assert.match(fs.readFileSync(path.join(dest, 'minha-receita', 'SKILL.md'), 'utf8'), /v2/)
 })
+
+test('modelo escolhido no seletor fica fixo; combo e Unlimited seguem automáticos (spec 110 §9.2)', () => {
+  // automático: a regra escolhe
+  assert.equal(m.modeloFixo('principal'), null)
+  assert.equal(m.modeloFixo('unl/qwen-abliterated'), null)
+  assert.equal(m.modeloFixo('una/unlimited'), null)
+  assert.equal(m.modeloFixo(''), null)
+  assert.equal(m.modeloFixo(undefined), null)
+  // Qwen escolhido: começa e termina no Qwen (cp-mao, sem raciocínio a cada passo)
+  assert.equal(m.modeloFixo('una/qwen-abliterated'), m.COMBO.mao)
+  assert.equal(m.modeloFixo('una/mao-de-obra'), m.COMBO.mao)
+  assert.equal(m.modeloFixo('unl/qwen-abliterated(none)'), m.COMBO.mao)
+  // combos do agente e outros modelos: ficam como escolhidos
+  assert.equal(m.modeloFixo('cp-forte'), m.COMBO.forte)
+  assert.equal(m.modeloFixo('cp-mao'), m.COMBO.mao)
+  assert.equal(m.modeloFixo('una/planejamento-medio'), m.COMBO.agente)
+  assert.equal(m.modeloFixo('una/planejamento-forte'), m.COMBO.forte)
+  assert.equal(m.modeloFixo('una/livre'), m.COMBO.mao)
+  assert.equal(m.modeloFixo('una/imagem'), null) // não é modelo de conversa: automático
+  assert.equal(m.modeloFixo('cc/claude-sonnet-5-5'), 'cc/claude-sonnet-5-5')
+})
+
+test('com modelo fixo o pedido não passa pela regra nem sobe para o Claude', async () => {
+  const s = Object.create(m.SessaoClaude.prototype)
+  const usados = []
+  s.modelo = 'una/qwen-abliterated'
+  s.emitir = () => {}
+  s.perguntarCom = async (texto, anexos, modelo) => { usados.push(modelo); s.turno = { texto: 'Não consigo fazer isso.', escritas: 0, falhas: 0, feitas: 0 }; return { segundos: 3 } }
+  await s.perguntar('o site não está funcionando, investiga e planeje a arquitetura', [])
+  assert.deepEqual(usados, [m.COMBO.mao]) // expertise/planejar e "não consigo" não mudam o modelo
+  s.perguntarCom = async () => { throw new Error('caiu') }
+  await assert.rejects(s.perguntar('oi', []), /caiu/) // erro aparece, não refaz em outro modelo
+})
