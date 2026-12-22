@@ -1669,16 +1669,26 @@
     }
     if (d.raciocinio) {
       r.raz += d.raciocinio
-      sinal(r, 'Pensando… (' + Math.round(r.raz.length / 4) + ' palavras)')
-      anotar(r, 'Pensando… ' + String(r.raz).replace(/\s+/g, ' ').trim().slice(-110))
-      if (window.SBAtividade) definirFrase(r, window.SBAtividade.fraseDoRaciocinio(r.raz))
-      if (r.base !== 'pensar') (r.base = 'pensar'), cardDe(r)?.base('pensar')
-      if (visivel(r)) {
-        const det = r.el.querySelector('.raciocinio')
-        det.hidden = false
-        det.open = true
-        det.querySelector('.rtxt').textContent = r.raz
+      // o raciocínio chega em dezenas de pedaços por segundo: a tela atualiza no máximo 4x/s e só olha o fim do texto.
+      // Antes cada pedaço relia o raciocínio inteiro (custo crescia ao quadrado), redesenhava o log e lançava exceção
+      // (o cartão ao vivo não tem mais o bloco .raciocinio): a tela e a GPU ficavam a 100% até a janela morrer (tela preta, 22/12/2026).
+      const agora = Date.now()
+      if (agora - (r.razPintado || 0) >= 250) {
+        r.razPintado = agora
+        const fim = r.raz.slice(-600)
+        sinal(r, 'Pensando… (' + Math.round(r.raz.length / 4) + ' palavras)')
+        anotar(r, 'Pensando… ' + fim.replace(/\s+/g, ' ').trim().slice(-110))
+        if (window.SBAtividade) definirFrase(r, window.SBAtividade.fraseDoRaciocinio(fim))
+        if (visivel(r)) {
+          const det = r.el.querySelector('.raciocinio')
+          if (det) {
+            det.hidden = false
+            det.open = true
+            det.querySelector('.rtxt').textContent = r.raz
+          }
+        }
       }
+      if (r.base !== 'pensar') (r.base = 'pensar'), cardDe(r)?.base('pensar')
     }
     if (d.contexto) {
       ctxPorChat.set(d.id, d.contexto)

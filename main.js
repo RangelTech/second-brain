@@ -1058,6 +1058,20 @@ function criarJanela() {
     })
   }
   janela.loadFile(path.join(__dirname, 'renderer', 'index.html'))
+  // a tela (renderer) caiu: registra o motivo e recarrega sozinha, em vez de deixar a janela preta (22/12/2026).
+  // No máximo 3 recargas em 5 min, para não entrar em laço se a tela cair na hora de abrir.
+  const quedas = []
+  janela.webContents.on('render-process-gone', (_e, d) => {
+    registrarAgente(app, `tela caiu: motivo=${d.reason} codigo=${d.exitCode}`)
+    if (d.reason === 'clean-exit') return
+    const agora = Date.now()
+    while (quedas.length && agora - quedas[0] > 5 * 60_000) quedas.shift()
+    if (quedas.length >= 3) return registrarAgente(app, 'tela caiu 3 vezes em 5 min: sem recarregar de novo')
+    quedas.push(agora)
+    setTimeout(() => { try { if (janela && !janela.isDestroyed()) janela.webContents.reload() } catch {} }, 1000)
+  })
+  janela.webContents.on('unresponsive', () => registrarAgente(app, 'tela sem responder'))
+  janela.webContents.on('responsive', () => registrarAgente(app, 'tela voltou a responder'))
   // eventos de estado do app também vão para quem está na versão web
   const enviarOriginal = janela.webContents.send.bind(janela.webContents)
   janela.webContents.send = (canal, ...a) => (remoto?.espelhar(canal, a[0]), enviarOriginal(canal, ...a))
@@ -1073,6 +1087,8 @@ app.on('will-quit', () => {
     require('./agent').limparHermesPreso(app, caminhosHermes.homeAgente(app))
   } catch {}
 })
+// processo de vídeo (GPU) ou outro filho do Chromium caiu: fica no log para achar a causa de tela preta
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') registrarAgente(app, `processo ${d.type} caiu: motivo=${d.reason} codigo=${d.exitCode}`) })
 app.whenReady().then(() => {
   try {
     require('./agent').limparHermesPreso(app, caminhosHermes.homeAgente(app))
