@@ -125,6 +125,83 @@ Gerar interfaces que um usuario jamais suspeitaria terem sido produzidas por
 IA — codigo com nivel de uma equipe experiente de Product Design + Frontend
 Senior.
 
+## Detalhes que a IA nao faz se voce nao pedir
+
+Lido no grupo Salvar (perfil @jorgedaweb e @okauanbattista, dez/2026). Use como
+checklist: o modelo so entrega isso quando alguem pede.
+
+**Paleta a partir de uma cor (duas receitas).**
+- Angulo de ouro: escolha a cor principal; destaque = matiz - 137,5 graus com
+  brilho 95%; tom claro = principal com a saturacao reduzida em 61,8% e brilho
+  81%; tom escuro = brilho da principal x 0,382.
+- Fibonacci (em HSB): principal = saturacao 55 e brilho 89; texto = saturacao
+  89 e brilho 55; fundo = saturacao 5 e brilho 100; destaque = matiz da
+  principal + 144 graus (passou de 360, subtrai 360).
+
+**Entrelinha.** Texto corrido x 1,5; subtitulo x 1,25; titulo x 1; titulo
+gigante x 0,9. Quanto maior a letra, menor o fator.
+
+**Tela de login.** Tire as abas "entrar/cadastrar"; Google e Apple como
+entrada principal; o formulario de e-mail vira um botao so; arte de verdade no
+topo e os controles descem para perto do polegar; termos e privacidade
+continuam embaixo; etiqueta "voce entrou por aqui da ultima vez".
+
+**Dashboard.** Mesmo espacamento em tudo (nada de 32 px de um lado e 8 do
+outro); sem azul neon nem faixa de boas-vindas; acoes importantes no topo;
+informacao secundaria aparece no hover em vez de ocupar uma fileira; menu no
+topo em vez da barra lateral quando ha poucas secoes; cartoes empilhados; um
+espaco por categoria; grafico com detalhe.
+
+**Interacoes (10 detalhes).** Salvar sem escrever "salvo": o botao pulsa;
+cartao clicado cresce em vez de trocar de tela (o olho nao perde o objeto);
+troca de icone com desfoque rapido (sem isso parece bug); fim de lista estica e
+volta como elastico (parar seco parece codigo quebrado); imagem entra como
+cortina, nao so clareando; modal escurece o fundo; o que a pessoa mais usa abre
+sem animacao (quanto mais uso, menos movimento); botao importante grande e
+perto de onde a mao ja esta (lei de Fitts); menos opcoes no menu (lei de Hick);
+animacao curta, ate ~400 ms.
+
+**Transicoes que impressionam.** Botao de ligar que estica; segurar para
+confirmar; botao ima; barra de navegacao que desliza; carregamento de conteudo;
+botao que vira barra de progresso; menu que nasce do botao; busca que abre
+suave; progresso que acompanha; coracao de liquido; modo escuro que se espalha
+a partir do botao como tinta; numero que rola ate o valor; texto que se
+embaralha e vira titulo; cartao que sobe com sombra crescendo ao arrastar;
+fotos em leque no hover; pilha de notificacoes que abre; linha que desliza e
+revela os botoes; check que se desenha; carrossel com os lados borrados; item
+apagado com a lista fechando o buraco. Botoes da mesma familia: spinner,
+slide to confirm, shake no erro, pop no clique, feedback de desabilitado, menu
+"+", switch com quique, vidro liquido.
+
+**Barra de menu do app.** Encolhe ao rolar; pilula flutuante; barra que vira
+menu; deslizar para trocar de aba; icone que anima no toque; abas perto do
+polegar; segurar a aba para atalhos; titulo grande que encolhe para o topo;
+deslizar para voltar de qualquer ponto.
+
+**Final da tarefa (regra do pico e do fim).** Nunca termine a tarefa principal
+caindo na tela inicial: mostre o que a pessoa acabou de fazer (Duolingo, Nike
+Run Club, retrospectiva do Spotify). Meta concluida (curso, sequencia de 30
+dias) ganha tela propria, nao banner que some. Pedido de avaliacao ou de
+pagamento vem depois desse momento, nunca no lugar dele.
+
+**Checkout.** Cada campo e cada passo a mais perde venda; oferecer "continuar
+como visitante". (A historia do "botao de US$ 300 milhoes" e de Jared Spool; o
+reel atribui a Best Buy.)
+
+**Cara de IA (tirar).** Avaliacoes falsas, todos os botoes totalmente
+arredondados, gradiente roxo, texto generico no hero, imagem gerada sem
+tratamento, travessoes no texto, emojis, ScrollTrigger exagerado. **Fazer:**
+remover marca d'agua da ferramenta, favicon proprio, dominio proprio, paginas de
+privacidade e termos.
+
+**Estilos para escolher de proposito (29).** Minimalismo, maximalismo, design
+suico, brutalismo, surrealismo, neobrutalismo, neoclassico, neumorfismo,
+scrapbook, glassmorfismo, claymorfismo, bento grid, pixel art, esboco
+conceitual, tipografia de luxo, design editorial, estetica Y2K, etereo,
+boemio, interface dark mode, cyberpunk, antropomorfico, vitoriano, cybercore,
+synthwave, grafite, gotico, midia mista, wabi-sabi. Pedir o estilo pelo nome
+tira o modelo do padrao.
+
 ---
 
 ## MCPs gratuitos para UI (setup passo a passo)
