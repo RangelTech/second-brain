@@ -2479,7 +2479,7 @@
 
   async function preencherAlvo() {
     modelos = await window.sb.modelos()
-    if (!modelos.some((m) => m.id === cfg.ativo) && modelos.length) cfg = await window.sb.salvarCfg({ ativo: (modelos.find((m) => m.grupo === 'Combos') || modelos[0]).id })
+    if (!modelos.some((m) => m.id === cfg.ativo) && modelos.length) cfg = await window.sb.salvarCfg({ ativo: (modelos.find((m) => m.logo === 'unlimited') || modelos.find((m) => m.grupo === 'Combos') || modelos[0]).id })
     $('boas-vindas').hidden = modelos.length > 0 || faseAnterior === 'pendente' || faseAnterior === 'erro'
     pintarSeletor()
     pintarModo()

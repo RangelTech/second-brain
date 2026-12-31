@@ -429,7 +429,8 @@
   }
   async function carregarCombos() {
     const [c, s] = await Promise.all([api('GET', '/api/combos'), api('GET', '/api/settings')])
-    S.combos = (c.json?.combos || []).filter((x) => !x.kind || x.kind === 'llm')
+    // combos internos da Unlimited (harness e automáticos) não aparecem para o cliente
+    S.combos = (c.json?.combos || []).filter((x) => (!x.kind || x.kind === 'llm') && !['cp-mao', 'cp-agente', 'cp-forte', 'principal', 'unlimited', 'una'].includes(x.name))
     S.estrategias = s.json?.comboStrategies || {}
   }
   const estrategiaDe = (nome) => S.estrategias[nome]?.fallbackStrategy || 'fallback'

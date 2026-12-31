@@ -103,6 +103,15 @@ function carregarCfg() {
   }
   if (!cfg.pasta || cfg.pasta === HOME) cfg.pasta = PADRAO.pasta
   fs.mkdirSync(cfg.pasta, { recursive: true })
+  // o seletor mostrava os nomes internos da Unlimited (una/qwen-abliterated, cp-mao...) e quem escolheu um deles ficava preso no Qwen,
+  // sem subir para o agente forte (31/12/2026). Agora o cliente vê só "Unlimited": quem estava num nome interno volta para ele.
+  if (internoUnlimited(cfg.ativo)) cfg.ativo = 'unl/qwen-abliterated'
+}
+// Nomes internos da Unlimited: o cliente vê um item só, "Unlimited" (unl/qwen-abliterated), nunca o nome do modelo nem os combos do harness.
+const COMBOS_INTERNOS = new Set(['cp-mao', 'cp-agente', 'cp-forte', 'principal', 'unlimited', 'una'])
+function internoUnlimited(id) {
+  const a = String(id || '')
+  return COMBOS_INTERNOS.has(a) || a.startsWith('una/') || (a.startsWith('unl/') && a !== 'unl/qwen-abliterated')
 }
 function salvarCfg() {
   gravar('config.json', cfg)
@@ -987,7 +996,7 @@ const metasPendentes = (() => {
 async function listarModelos() {
   const saida = []
   const combos = await embed.api('GET', '/api/combos')
-  for (const c of combos.json?.combos ?? []) if (!c.kind || c.kind === 'llm') saida.push({ id: c.name, nome: c.name, grupo: 'Combos', sub: `${(c.models || []).length} modelo${(c.models || []).length === 1 ? '' : 's'}` })
+  for (const c of combos.json?.combos ?? []) if ((!c.kind || c.kind === 'llm') && !COMBOS_INTERNOS.has(c.name)) saida.push({ id: c.name, nome: c.name, grupo: 'Combos', sub: `${(c.models || []).length} modelo${(c.models || []).length === 1 ? '' : 's'}` })
   const conex = (await embed.api('GET', '/api/providers')).json?.connections ?? []
   const ativos = conex.filter((c) => c.isActive !== false)
   const nos = new Map(((await embed.api('GET', '/api/provider-nodes')).json?.nodes ?? []).map((n) => [n.id, n]))
@@ -1016,6 +1025,7 @@ async function listarModelos() {
       saida.push({ id: 'unl/qwen-abliterated', nome: 'Unlimited', grupo: 'Modelos', provedor: c.provider, logo: 'unlimited', sub: 'IA da casa' })
       continue
     }
+    if (no.prefix === 'una') continue // provedor do agente (harness): é a mesma Unlimited, já listada acima
     const r = await embed.api('GET', `/api/providers/${c.id}/models`)
     const lista = Array.isArray(r.json?.models) ? r.json.models : []
     for (const m of lista) {
