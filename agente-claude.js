@@ -545,4 +545,4 @@ class SessaoClaude {
   }
 }
 
-module.exports = { SessaoClaude, ambiente, espelharMinhas, ferramentas, escolherModelo, modeloFixo, avaliarQwen, binario, entregarSkills, passoDe, COMBO, gravarSessao, lerSessoes, dicionario, sistema }
+module.exports = { SessaoClaude, ambiente, prepararConfig, espelharMinhas, ferramentas, escolherModelo, modeloFixo, avaliarQwen, binario, entregarSkills, passoDe, COMBO, gravarSessao, lerSessoes, dicionario, sistema }

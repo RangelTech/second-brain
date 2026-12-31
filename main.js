@@ -1615,6 +1615,12 @@ Espaço: ${j.usado_mb} de ${j.cota_mb} MB` }
   if (!MODO_SERVIDOR) atualizador.iniciar()
   definirPacote(cfg.unlimitedPacote)
   prepararBase(app)
+  // skills do harness já na abertura (31/12/2026): a pasta claude-home/skills só nascia quando a 1ª sessão do agente subia, e o caminho rápido
+  // (Qwen direto) lê dela a lista de skills. Cliente novo perguntava "o que você faz?" e recebia resposta genérica, sem as skills.
+  const prepararSkillsHarness = () => setImmediate(() => {
+    try { if (motorClaude() && cfg.unlimitedEmail) require('./agente-claude').prepararConfig(app, { pacote: cfg.unlimitedPacote === true }) } catch (e) { registrarAgente(app, 'skills do harness: ' + (e.message || e)) }
+  })
+  prepararSkillsHarness()
   const unl = unlimitedMod.criar({
     app,
     cfgGet: () => cfg,
@@ -1622,6 +1628,7 @@ Espaço: ${j.usado_mb} de ${j.cota_mb} MB` }
       Object.assign(cfg, p)
       if ('unlimitedPacote' in p) definirPacote(cfg.unlimitedPacote)
       salvarCfg()
+      if ('unlimitedPacote' in p || 'unlimitedEmail' in p) prepararSkillsHarness()
     },
     cifrar,
     decifrar,
